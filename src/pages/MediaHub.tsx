@@ -63,7 +63,7 @@ export default function MediaHub() {
         title: 'App.tsx (Main Application)',
         language: 'typescript',
         filename: 'App.tsx',
-        code: `import React, { useState } from 'react';\n\nexport default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <div className="p-8 text-center">\n      <h1 className="text-2xl font-bold">Hello from Flash AI!</h1>\n      <button onClick={() => setCount(c => c + 1)} className="mt-4 px-4 py-2 bg-primary text-white rounded-lg">\n        Clicked {count} times\n      </button>\n    </div>\n  );\n}`,
+        code: `import React, { useState } from 'react';\n\nexport default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <div className="p-8 text-center">\n      <h1 className="text-2xl font-bold">Hello from Zevronat AI!</h1>\n      <button onClick={() => setCount(c => c + 1)} className="mt-4 px-4 py-2 bg-primary text-white rounded-lg">\n        Clicked {count} times\n      </button>\n    </div>\n  );\n}`,
         timestamp: Date.now() - 3600000,
       },
       {

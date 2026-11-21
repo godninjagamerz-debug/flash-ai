@@ -1,16 +1,18 @@
 import type { ApiContent } from '@/types/chat';
 import type { ModelId, EffortLevel } from '@/types/plans';
+import { learningCacheService } from './learningCacheService';
 
 export interface StreamMetrics {
   inputTokens: number;
   outputTokens: number;
   durationMs: number;
+  fromCache: boolean;
 }
 
 const SYSTEM_INSTRUCTION = {
   parts: [
     {
-      text: 'You are Flash AI. Respond immediately, concisely, and directly using clean Markdown.',
+      text: 'You are Zevronat AI, powered by Zevzenith 1.2 - our best model ever. Respond immediately, concisely, and directly using clean Markdown. You are helpful, accurate, and efficient.',
     },
   ],
 };
@@ -26,7 +28,7 @@ export function getGeminiKeyPool(): string[] {
     env.VITE_GOOGLE_AI_STUDIO_KEY,
     env.VITE_API_KEY,
     env.VITE_API_KEY_POOL,
-    localStorage.getItem('flash_api_key_pool'),
+    localStorage.getItem('zevronat_api_key_pool'),
     localStorage.getItem('gemini_api_key'),
   ]
     .filter(Boolean)
@@ -77,17 +79,17 @@ export function getOrderedGeminiKeys(): string[] {
 export function getActiveGeminiApiKey(): string {
   const keys = getOrderedGeminiKeys();
   if (keys.length === 0) {
-    throw new Error('No Google AI Studio key found in .env.local');
+    throw new Error('No Google AI Studio key found in .env.local or localStorage');
   }
   return keys[0];
 }
 
-// Persistent cache of the exact model that works for your AQ... key so 0ms is wasted on 404s
-const FAST_MODEL_CACHE_KEY = 'flash_ai_verified_fast_model';
+// Persistent cache of the exact model that works for your key so 0ms is wasted on 404s
+const FAST_MODEL_CACHE_KEY = 'zevronat_ai_verified_fast_model';
 
 export async function* streamChat(
   messages: ApiContent[],
-  _modelId: ModelId = 'f1',
+  _modelId: ModelId = 'zevzenith-1.2',
   effort: EffortLevel = 'low',
   _plan = 'free',
   signal?: AbortSignal,
@@ -101,12 +103,58 @@ export async function* streamChat(
     throw new Error('Missing VITE_GEMINI_API_KEY in .env.local');
   }
 
+  // Extract the last user message for cache lookup
+  const lastUserMessage = messages
+    .filter(m => m.role === 'user')
+    .pop();
+
+  // Check learning cache first
+  if (lastUserMessage) {
+    const userText = lastUserMessage.parts
+      .filter(p => p.text)
+      .map(p => p.text)
+      .join('\n');
+
+    // Remove system instruction from the text
+    const cleanText = userText.replace(/^\[SYSTEM INSTRUCTION:.*?\]\n\n/, '');
+
+    const cachedResponse = await learningCacheService.getCachedResponse(
+      cleanText,
+      'zevzenith-1.2',
+      effort
+    );
+
+    if (cachedResponse) {
+      // Stream the cached response word by word for realistic effect
+      const words = cachedResponse.split(/(\s+)/);
+      for (const word of words) {
+        if (signal?.aborted) return;
+        if (word.trim() || word === '\n') {
+          outputTokenCount += Math.ceil(word.length / 4);
+          yield word;
+          await new Promise((r) => setTimeout(r, 5)); // Very fast streaming from cache
+        }
+      }
+
+      if (onMetrics) {
+        onMetrics({
+          inputTokens: 0,
+          outputTokens: outputTokenCount,
+          durationMs: Date.now() - startTime,
+          fromCache: true,
+        });
+      }
+      console.log(`[Zevronat AI] Served from learning cache in ${Date.now() - startTime}ms`);
+      return;
+    }
+  }
+
   const cachedFastModel = localStorage.getItem(FAST_MODEL_CACHE_KEY);
   const baseModels = [
-    'gemini-flash-lite-latest',
-    'gemini-flash-latest',
-    'gemini-2.0-flash-lite',
     'gemini-2.0-flash',
+    'gemini-2.0-flash-lite',
+    'gemini-1.5-flash',
+    'gemini-1.5-flash-latest',
   ];
   const candidateModels = cachedFastModel
     ? Array.from(new Set([cachedFastModel, ...baseModels]))
@@ -120,7 +168,7 @@ export async function* streamChat(
     contents: recentMessages,
     generationConfig: {
       temperature: 0.7,
-      maxOutputTokens: effort === 'low' ? 1024 : 2048,
+      maxOutputTokens: effort === 'low' ? 4096 : effort === 'medium' ? 8192 : 8192,
       thinkingConfig: { thinkingBudget: 0 },
     },
   });
@@ -130,7 +178,7 @@ export async function* streamChat(
     contents: recentMessages,
     generationConfig: {
       temperature: 0.7,
-      maxOutputTokens: effort === 'low' ? 1024 : 2048,
+      maxOutputTokens: effort === 'low' ? 4096 : effort === 'medium' ? 8192 : 8192,
     },
   });
 
@@ -178,7 +226,7 @@ export async function* streamChat(
         // Save working model to localStorage so every future message connects in 1 hop!
         localStorage.setItem(FAST_MODEL_CACHE_KEY, modelName);
         console.log(
-          `[Flash AI Speed] First byte connected in ${Date.now() - startTime}ms via ${modelName}`
+          `[Zevronat AI Speed] First byte connected in ${Date.now() - startTime}ms via ${modelName}`
         );
 
         const reader = response.body?.getReader();
@@ -186,6 +234,7 @@ export async function* streamChat(
 
         const decoder = new TextDecoder();
         let buffer = '';
+        let fullResponse = '';
 
         while (true) {
           if (signal?.aborted) break;
@@ -210,6 +259,7 @@ export async function* streamChat(
                   if (part?.thought === true) continue;
                   if (typeof part?.text === 'string' && part.text.length > 0) {
                     outputTokenCount += Math.ceil(part.text.length / 4);
+                    fullResponse += part.text;
                     yield part.text;
                     // Yield 0ms to browser UI thread so React paints each chunk live instead of waiting!
                     await new Promise((r) => setTimeout(r, 0));
@@ -222,11 +272,22 @@ export async function* streamChat(
           }
         }
 
+        // Cache the response for future use
+        if (fullResponse && lastUserMessage) {
+          const userText = lastUserMessage.parts
+            .filter(p => p.text)
+            .map(p => p.text)
+            .join('\n');
+          const cleanText = userText.replace(/^\[SYSTEM INSTRUCTION:.*?\]\n\n/, '');
+          await learningCacheService.cacheResponse(cleanText, fullResponse, 'zevzenith-1.2', effort);
+        }
+
         if (onMetrics) {
           onMetrics({
             inputTokens: 0,
             outputTokens: outputTokenCount,
             durationMs: Date.now() - startTime,
+            fromCache: false,
           });
         }
         return;

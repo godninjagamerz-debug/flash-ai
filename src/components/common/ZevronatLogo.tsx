@@ -1,12 +1,12 @@
 import { Sparkles, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export function FlashLogo({ className }: { className?: string }) {
+export function ZevronatLogo({ className }: { className?: string }) {
   return (
     <span
-      aria-label="Flash AI"
+      aria-label="Zevronat AI"
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-cyan-400 via-sky-500 to-blue-700 text-white shadow-md shadow-sky-500/20 ring-1 ring-white/25',
+        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-indigo-500 via-purple-600 to-blue-700 text-white shadow-md shadow-indigo-500/20 ring-1 ring-white/25',
         className
       )}
     >

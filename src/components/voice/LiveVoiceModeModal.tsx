@@ -13,6 +13,8 @@ import {
   RotateCcw,
   AudioLines,
   ChevronDown,
+  Settings,
+  Key,
 } from 'lucide-react';
 import {
   voiceAssistantService,
@@ -24,10 +26,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
 import { streamChat } from '@/services/llm';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { useState as useReactState } from 'react';
 
 // Browser SpeechRecognition definition
 interface IWindow extends Window {
@@ -56,6 +61,8 @@ export function LiveVoiceModeModal({
   const [aiResponseText, setAiResponseText] = useState('');
   const [isMuted, setIsMuted] = useState(false);
   const [audioOrbScale, setAudioOrbScale] = useState(1);
+  const [showGoogleKeyPrompt, setShowGoogleKeyPrompt] = useState(false);
+  const [googleApiKeyInput, setGoogleApiKeyInput] = useState('');
 
   const recognitionRef = useRef<any>(null);
   const isListeningRef = useRef(false);
@@ -68,6 +75,21 @@ export function LiveVoiceModeModal({
     setSelectedVoice(profile);
     voiceAssistantService.setVoiceProfile(profile.id);
     toast.success(`Voice changed to ${profile.name}`);
+
+    // If Google voice selected but no API key, show prompt
+    if (profile.provider === 'google-ai-studio' && !voiceAssistantService.hasGoogleApiKey()) {
+      setShowGoogleKeyPrompt(true);
+    }
+  };
+
+  // Handle Google API key submission
+  const handleGoogleKeySubmit = () => {
+    if (googleApiKeyInput.trim()) {
+      voiceAssistantService.setGoogleApiKey(googleApiKeyInput.trim());
+      setShowGoogleKeyPrompt(false);
+      setGoogleApiKeyInput('');
+      toast.success('Google AI Studio API key saved!');
+    }
   };
 
   // Fluid visualizer animation loop
@@ -115,9 +137,9 @@ export function LiveVoiceModeModal({
       let fullText = '';
       for await (const chunk of streamChat(
         messages,
-        'f1',
+        'zevzenith-1.2',
         'low',
-        'pro',
+        'free',
         abortControllerRef.current.signal
       )) {
         if (abortControllerRef.current.signal.aborted) break;
@@ -262,23 +284,26 @@ export function LiveVoiceModeModal({
     startListening();
   };
 
+  const isGoogleVoice = selectedVoice.provider === 'google-ai-studio';
+  const hasGoogleKey = voiceAssistantService.hasGoogleApiKey();
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[calc(100%-2rem)] md:max-w-2xl h-[85vh] max-h-[750px] rounded-3xl liquid-glass-card border border-white/20 p-6 flex flex-col justify-between overflow-hidden shadow-2xl">
+      <DialogContent className="max-w-[calc(100%-2rem)] md:max-w-2xl h-[85vh] max-h-[750px] rounded-3xl bg-white/90 dark:bg-gray-950/90 backdrop-blur border border-gray-200 dark:border-gray-800 p-6 flex flex-col justify-between overflow-hidden shadow-2xl">
         {/* Top Header Row */}
         <div className="flex items-center justify-between z-10">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-primary flex items-center justify-center shadow-lg">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-blue-600 flex items-center justify-center shadow-lg">
               <AudioLines className="w-4 h-4 text-white animate-pulse" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+              <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
                 Live Voice Mode
-                <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[9px] font-bold">
-                  ChatGPT Style
+                <span className="px-1.5 py-0.2 rounded-full bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 text-[9px] font-bold">
+                  Zevronat AI
                 </span>
               </h2>
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
                 Continuous duplex voice conversation with hands-free interruption
               </p>
             </div>
@@ -291,41 +316,82 @@ export function LiveVoiceModeModal({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs rounded-xl border-white/15 bg-background/50 hover:bg-muted gap-1.5 px-2.5"
+                  className="h-8 text-xs rounded-xl border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 hover:bg-gray-100 dark:hover:bg-gray-800 gap-1.5 px-2.5"
                 >
                   <span className="text-sm">{selectedVoice.avatarIcon}</span>
-                  <span className="font-semibold text-foreground max-w-[100px] truncate">
+                  <span className="font-semibold text-gray-900 dark:text-white max-w-[100px] truncate">
                     {selectedVoice.name}
                   </span>
-                  <ChevronDown className="w-3 h-3 text-muted-foreground ml-0.5" />
+                  {isGoogleVoice && !hasGoogleKey && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse ml-1" title="Requires Google AI Studio API key" />
+                  )}
+                  <ChevronDown className="w-3 h-3 text-gray-400 ml-0.5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-56 p-1.5 rounded-2xl liquid-glass-card border-white/15"
+                className="w-64 p-1.5 rounded-2xl bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 shadow-xl"
               >
-                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Select Human Voice (8)
-                </div>
-                {VOICE_PROFILES.map((profile) => (
+                <DropdownMenuLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  Browser Voices (Free)
+                </DropdownMenuLabel>
+                {VOICE_PROFILES.filter(v => v.provider === 'browser').map((profile) => (
                   <DropdownMenuItem
                     key={profile.id}
                     onClick={() => handleSelectVoice(profile)}
                     className={cn(
                       'flex items-center justify-between px-2.5 py-2 rounded-xl text-xs cursor-pointer',
                       selectedVoice.id === profile.id &&
-                        'bg-primary/20 text-primary font-bold'
+                        'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 font-bold'
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span>{profile.avatarIcon}</span>
                       <span className="truncate">{profile.name}</span>
                     </div>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-muted-foreground shrink-0">
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 shrink-0">
                       {profile.tag}
                     </span>
                   </DropdownMenuItem>
                 ))}
+                <DropdownMenuSeparator className="my-1 border-gray-200 dark:border-gray-700" />
+                <DropdownMenuLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  Google AI Studio (Premium)
+                </DropdownMenuLabel>
+                {VOICE_PROFILES.filter(v => v.provider === 'google-ai-studio').map((profile) => (
+                  <DropdownMenuItem
+                    key={profile.id}
+                    onClick={() => handleSelectVoice(profile)}
+                    className={cn(
+                      'flex items-center justify-between px-2.5 py-2 rounded-xl text-xs cursor-pointer',
+                      selectedVoice.id === profile.id &&
+                        'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 font-bold',
+                      !hasGoogleKey && 'opacity-60'
+                    )}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span>{profile.avatarIcon}</span>
+                      <span className="truncate">{profile.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 shrink-0">
+                        {profile.tag}
+                      </span>
+                      {!hasGoogleKey && (
+                        <Key className="w-3 h-3 text-amber-500" title="Requires API key" />
+                      )}
+                    </div>
+                  </DropdownMenuItem>
+                ))}
+                {!hasGoogleKey && (
+                  <DropdownMenuItem
+                    onClick={() => setShowGoogleKeyPrompt(true)}
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs cursor-pointer text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30"
+                  >
+                    <Key className="w-3.5 h-3.5" />
+                    <span>Add Google AI Studio API Key</span>
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -333,12 +399,58 @@ export function LiveVoiceModeModal({
               variant="ghost"
               size="icon"
               onClick={() => onOpenChange(false)}
-              className="rounded-full w-8 h-8 text-muted-foreground hover:text-foreground"
+              className="rounded-full w-8 h-8 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
             >
               <X className="w-4 h-4" />
             </Button>
           </div>
         </div>
+
+        {/* Google API Key Prompt Modal */}
+        {showGoogleKeyPrompt && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div className="bg-white dark:bg-gray-900 rounded-2xl p-6 max-w-md w-full shadow-2xl border border-gray-200 dark:border-gray-700">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white">Google AI Studio API Key Required</h3>
+                <Button variant="ghost" size="icon" onClick={() => setShowGoogleKeyPrompt(false)}>
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                To use premium Google AI Studio voices (Chirp 3 HD), you need to provide your own Google AI Studio API key.
+                Get one free at <a href="https://aistudio.google.com" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 underline">aistudio.google.com</a>.
+              </p>
+              <div className="space-y-3">
+                <input
+                  type="password"
+                  value={googleApiKeyInput}
+                  onChange={(e) => setGoogleApiKeyInput(e.target.value)}
+                  placeholder="Enter your Google AI Studio API key"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowGoogleKeyPrompt(false)}
+                    className="flex-1"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleGoogleKeySubmit}
+                    disabled={!googleApiKeyInput.trim()}
+                    className="flex-1"
+                  >
+                    Save Key
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-gray-500 dark:text-gray-500 mt-3 text-center">
+                Your API key is stored locally in your browser and never sent to our servers.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Central Fluid Liquid Voice Orb */}
         <div className="relative flex-1 flex flex-col items-center justify-center my-4">
@@ -396,18 +508,18 @@ export function LiveVoiceModeModal({
           {/* Transcript / Subtitle Box */}
           <div className="mt-8 max-w-md w-full px-4 text-center space-y-2">
             {userTranscript && (
-              <p className="text-xs text-muted-foreground/90 italic truncate">
+              <p className="text-xs text-gray-500 dark:text-gray-400 italic truncate">
                 &ldquo;{userTranscript}&rdquo;
               </p>
             )}
-            <p className="text-sm font-medium text-foreground line-clamp-3 leading-relaxed">
+            <p className="text-sm font-medium text-gray-900 dark:text-white line-clamp-3 leading-relaxed">
               {aiResponseText || 'Start speaking naturally...'}
             </p>
           </div>
         </div>
 
         {/* Bottom Control Bar */}
-        <div className="flex items-center justify-center gap-4 z-10 pt-2 border-t border-white/10">
+        <div className="flex items-center justify-center gap-4 z-10 pt-2 border-t border-gray-200 dark:border-gray-800">
           <Button
             variant={isMuted ? 'destructive' : 'outline'}
             size="icon"
@@ -422,7 +534,7 @@ export function LiveVoiceModeModal({
             <Button
               variant="secondary"
               onClick={handleInterrupt}
-              className="h-11 px-4 rounded-2xl text-xs font-semibold gap-2 border border-white/15 active:scale-95 transition-all shadow-md"
+              className="h-11 px-4 rounded-2xl text-xs font-semibold gap-2 border border-gray-200 dark:border-gray-700 active:scale-95 transition-all shadow-md"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Tap to Interrupt</span>
@@ -439,7 +551,7 @@ export function LiveVoiceModeModal({
                   startListening();
                 }
               }}
-              className="h-11 px-6 rounded-2xl text-xs font-semibold gap-2 bg-gradient-to-r from-emerald-500 to-primary hover:opacity-90 active:scale-95 transition-all shadow-md"
+              className="h-11 px-6 rounded-2xl text-xs font-semibold gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 hover:opacity-90 active:scale-95 transition-all shadow-md"
             >
               <Sparkles className="w-4 h-4" />
               <span>{convState === 'listening' ? 'Listening...' : 'Push to Talk'}</span>

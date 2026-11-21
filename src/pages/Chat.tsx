@@ -5,6 +5,8 @@ import {
   Image as ImageIcon, Settings as SettingsIcon, Smartphone,
   Key, Brain, ChevronDown, Gauge,
   FolderOpen, Video, Box, Blocks, Bug, HardDrive, ExternalLink,
+  Mic, MicOff, Volume2, FileText, Search, History,
+  Sun, Moon, Bot, MessageSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { VideoGenerationModal } from '@/components/media/VideoGenerationModal';
@@ -18,12 +20,11 @@ import { ArtifactViewer, extractArtifactsFromContent } from '@/components/chat/A
 import { SuggestionCard } from '@/components/chat/SuggestionCard';
 import { MediaGallery } from '@/components/chat/MediaGallery';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
-import { FlashLogo } from '@/components/common/FlashLogo';
+import { ZevronatLogo } from '@/components/common/ZevronatLogo';
 import { ChatHistory } from '@/components/chat/ChatHistory';
-import { UpgradeModal } from '@/components/chat/UpgradeModal';
 import { streamChat, type StreamMetrics } from '@/services/llm';
 import { generateImageFromText, generateImageFromImage, isImageGenerationRequest } from '@/services/imageGeneration';
-import { moderateContent, checkFeaturePermission } from '@/services/contentModeration';
+import { moderateContent } from '@/services/contentModeration';
 import type { Message, ApiContent, ImageAttachment } from '@/types/chat';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -39,6 +40,8 @@ import type { Conversation } from '@/types/types';
 import { guestService } from '@/services/guestService';
 import { uploadTrackerService } from '@/services/uploadTrackerService';
 import { getRandomGreeting } from '@/utils/greetings';
+import { learningCacheService } from '@/services/learningCacheService';
+import { voiceAssistantService } from '@/services/voiceAssistantService';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -47,35 +50,51 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { Badge } from '@/components/ui/badge';
 
 const SUGGESTIONS = [
   {
-    icon: ImageIcon,
-    title: '🎨 Generate Image',
-    description: 'Create stunning AI-generated visuals',
-    prompt: 'Generate an image of a futuristic eco-city with glass towers at sunrise',
+    icon: MessageSquare,
+    title: 'Ask Anything',
+    description: 'Get instant answers to any question',
+    prompt: 'Explain quantum computing in simple terms',
   },
   {
     icon: Code,
-    title: '💻 Build Interactive Artifact',
-    description: 'Ready-to-open HTML/React files',
-    prompt: 'Create a complete single-file HTML/CSS/JS interactive Pomodoro timer app with // filename: index.html',
+    title: 'Write Code',
+    description: 'Generate production-ready code',
+    prompt: 'Create a React component for a modern dashboard with charts',
   },
   {
     icon: Brain,
-    title: '🧠 Deep Architecture',
-    description: 'Reason through complex systems',
-    prompt: 'Design a scalable microservices architecture with SQL schema and TypeScript API endpoints',
+    title: 'Deep Analysis',
+    description: 'Complex reasoning and problem solving',
+    prompt: 'Analyze the pros and cons of microservices vs monolith architecture',
   },
   {
-    icon: Sparkles,
-    title: '✨ Creative Studio',
-    description: 'High-converting copy and stories',
-    prompt: 'Write a compelling product launch landing page copy for Flash AI',
+    icon: ImageIcon,
+    title: 'Generate Image',
+    description: 'Create stunning AI-generated visuals',
+    prompt: 'A futuristic cityscape at sunset with flying cars, cyberpunk style',
+  },
+  {
+    icon: FileText,
+    title: 'Write Content',
+    description: 'Essays, emails, creative writing',
+    prompt: 'Write a compelling blog post about the future of AI',
+  },
+  {
+    icon: Search,
+    title: 'Research Topic',
+    description: 'In-depth research with citations',
+    prompt: 'Research the latest developments in renewable energy storage',
   },
 ];
 
-export type AiModeId = 'general' | 'turbo' | 'roblox' | 'minecraft' | 'code' | 'research' | 'analyst' | 'creative' | 'video';
+export type AiModeId = 'general' | 'code' | 'research' | 'creative' | 'analysis';
 
 export interface AiModeDef {
   id: AiModeId;
@@ -86,15 +105,11 @@ export interface AiModeDef {
 }
 
 export const AI_MODES: AiModeDef[] = [
-  { id: 'general', name: 'General', icon: '⚡', description: 'Fast assistant for daily tasks', systemPrompt: '' },
-  { id: 'turbo', name: 'Turbo Speed', icon: '🚀', description: 'Ultra low latency token streaming', systemPrompt: 'You are Flash AI in Turbo mode. Give direct, accurate answers.' },
-  { id: 'code', name: 'Claude Artifacts & Code', icon: '💻', description: 'Generates ready-to-open files & previews', systemPrompt: 'Always include a filename comment on line 1 of every code block (e.g. `// filename: App.tsx` or `<!-- filename: index.html -->`) so Flash AI renders interactive Claude-style Artifact cards.' },
-  { id: 'roblox', name: 'Roblox Builder', icon: '🎮', description: 'Luau scripts & .rbxmx structures', systemPrompt: 'Output clean Luau scripts with `-- filename: Server.luau` annotations.' },
-  { id: 'minecraft', name: 'Minecraft Datapack', icon: '⛏️', description: '1.21+ Datapack functions', systemPrompt: 'Format outputs with `# filename: data/custom/functions/tick.mcfunction`.' },
-  { id: 'research', name: 'Deep Research', icon: '🔍', description: 'Structured executive reports', systemPrompt: 'Provide structured reports with clear citations and takeaways.' },
-  { id: 'analyst', name: 'Data Analyst', icon: '📊', description: 'Tables, metrics & CSV structures', systemPrompt: 'Output clean Markdown tables and statistical insights.' },
-  { id: 'creative', name: 'Creative Studio', icon: '✨', description: 'Storytelling & copywriting', systemPrompt: 'Write vivid, engaging prose.' },
-  { id: 'video', name: 'Video & SFX', icon: '🎬', description: 'Motion prompts & soundscapes', systemPrompt: 'Provide vivid cinematic video prompts.' },
+  { id: 'general', name: 'General', icon: '💬', description: 'Fast assistant for daily tasks', systemPrompt: '' },
+  { id: 'code', name: 'Code', icon: '💻', description: 'Generates ready-to-open files & previews', systemPrompt: 'Always include a filename comment on line 1 of every code block (e.g. `// filename: App.tsx` or `<!-- filename: index.html -->`) so Zevronat AI renders interactive Artifact cards.' },
+  { id: 'research', name: 'Research', icon: '🔍', description: 'Structured executive reports', systemPrompt: 'Provide structured reports with clear citations and takeaways.' },
+  { id: 'creative', name: 'Creative', icon: '✨', description: 'Storytelling & copywriting', systemPrompt: 'Write vivid, engaging prose.' },
+  { id: 'analysis', name: 'Analysis', icon: '📊', description: 'Data analysis & metrics', systemPrompt: 'Output clean Markdown tables and statistical insights.' },
 ];
 
 function generateTitle(prompt: string): string {
@@ -103,9 +118,9 @@ function generateTitle(prompt: string): string {
 }
 
 const EFFORT_TONES: Record<EffortLevel, string> = {
-  low: 'border-cyan-500/35 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400',
-  medium: 'border-sky-500/35 bg-sky-500/10 text-sky-600 dark:text-sky-400',
-  high: 'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  low: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+  medium: 'border-purple-500/35 bg-purple-500/10 text-purple-600 dark:text-purple-400',
+  high: 'border-blue-500/35 bg-blue-500/10 text-blue-600 dark:text-blue-400',
 };
 
 export default function Chat() {
@@ -126,7 +141,7 @@ export default function Chat() {
   const [attachedImages, setAttachedImages] = useState<ImageAttachment[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
-  const [selectedModel, setSelectedModel] = useState<ModelId>('f1');
+  const [selectedModel, setSelectedModel] = useState<ModelId>('zevzenith-1.2');
   const [selectedEffort, setSelectedEffort] = useState<EffortLevel>('low');
   const [activeMode, setActiveMode] = useState<AiModeId>('general');
   const [showModeMenu, setShowModeMenu] = useState(false);
@@ -134,10 +149,11 @@ export default function Chat() {
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [showEffortMenu, setShowEffortMenu] = useState(false);
   const [showMobileModelSheet, setShowMobileModelSheet] = useState(false);
-  const [upgradeModal, setUpgradeModal] = useState<{ open: boolean; feature?: string }>({ open: false });
   const [systemPrompts, setSystemPrompts] = useState<Record<string, string>>(() => {
-    try { return JSON.parse(localStorage.getItem('flash_system_prompts') || '{}'); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem('zevronat_system_prompts') || '{}'); } catch { return {}; }
   });
+  const [showCacheStats, setShowCacheStats] = useState(false);
+  const [cacheStats, setCacheStats] = useState<{ totalEntries: number; totalHits: number } | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -147,22 +163,10 @@ export default function Chat() {
   const { profile, signOut } = useAuth();
 
   const isGuest = guestService.isGuest() || !profile;
-  const effectivePlan: PlanType = useMemo(() => {
-    if (isGuest) return 'guest';
-    const override = localStorage.getItem('flash_active_plan_override') as PlanType | null;
-    if (override && DAILY_CREDIT_LIMITS[override]) return override;
-    const rawPlan = (profile?.plan || 'free') as string;
-    if (rawPlan === 'basic') return 'free';
-    return (DAILY_CREDIT_LIMITS[rawPlan as PlanType] ? rawPlan : 'free') as PlanType;
-  }, [isGuest, profile?.plan]);
+  const effectivePlan: PlanType = 'free';
 
-  // Real-Time Credits State
-  const [realtimeCredits, setRealtimeCredits] = useState<number>(() => {
-    if (isGuest) return guestService.getCredits();
-    const saved = localStorage.getItem('flash_realtime_user_credits');
-    if (saved !== null) return parseInt(saved, 10);
-    return DAILY_CREDIT_LIMITS[effectivePlan] || 11000;
-  });
+  // Real-Time Credits State (unlimited)
+  const [realtimeCredits, setRealtimeCredits] = useState<number>(999999999);
 
   // Real-Time Upload Bytes State
   const userIdKey = isGuest ? 'guest' : (profile?.id || 'user');
@@ -175,9 +179,7 @@ export default function Chat() {
     if (isGuest) {
       setRealtimeCredits(guestService.getCredits());
     } else {
-      const saved = localStorage.getItem('flash_realtime_user_credits');
-      const planDefault = DAILY_CREDIT_LIMITS[effectivePlan] || 11000;
-      setRealtimeCredits(saved !== null ? parseInt(saved, 10) : planDefault);
+      setRealtimeCredits(999999999);
     }
     setUsedUploadBytes(uploadTrackerService.getUsedBytes(userIdKey));
   }, [isGuest, effectivePlan, userIdKey]);
@@ -191,28 +193,18 @@ export default function Chat() {
       const detail = (e as CustomEvent<number>).detail;
       if (typeof detail === 'number') setUsedUploadBytes(detail);
     };
-    window.addEventListener('flash_credits_updated', onCreditsUpdate);
-    window.addEventListener('flash_upload_updated', onUploadUpdate);
+    window.addEventListener('zevronat_credits_updated', onCreditsUpdate);
+    window.addEventListener('zevronat_upload_updated', onUploadUpdate);
     return () => {
-      window.removeEventListener('flash_credits_updated', onCreditsUpdate);
-      window.removeEventListener('flash_upload_updated', onUploadUpdate);
+      window.removeEventListener('zevronat_credits_updated', onCreditsUpdate);
+      window.removeEventListener('zevronat_upload_updated', onUploadUpdate);
     };
   }, []);
 
   const deductRealtimeCredits = useCallback((cost: number): boolean => {
-    if (profile?.role === 'admin') return true;
-    if (isGuest) {
-      const ok = guestService.deductCredits(cost);
-      setRealtimeCredits(guestService.getCredits());
-      return ok;
-    }
-    if (realtimeCredits < cost) return false;
-    const next = Math.max(0, realtimeCredits - cost);
-    setRealtimeCredits(next);
-    localStorage.setItem('flash_realtime_user_credits', String(next));
-    window.dispatchEvent(new CustomEvent('flash_credits_updated', { detail: next }));
+    // Everything is free
     return true;
-  }, [isGuest, profile?.role, realtimeCredits]);
+  }, []);
 
   // 42 Personalized Hero Greetings
   const displayName = isGuest ? 'Guest' : (profile?.full_name || profile?.username || 'Creator');
@@ -228,11 +220,11 @@ export default function Chat() {
   const [activePlugins, setActivePlugins] = useState<PluginDefinition[]>(() =>
     pluginService.getActivePlugins()
   );
+  const [isVoiceModeOpen, setIsVoiceModeOpen] = useState(false);
 
   const allowedModels = PLAN_MODEL_ACCESS[effectivePlan] ?? PLAN_MODEL_ACCESS.free;
   const allowedEfforts = PLAN_EFFORT_ACCESS[effectivePlan] ?? PLAN_EFFORT_ACCESS.free;
   const selectedModelDef = ALL_MODELS.find(m => m.id === selectedModel) ?? ALL_MODELS[0];
-  const isAccureModel = selectedModel === 'accure';
   const currentConv = conversations.find(c => c.id === currentConversationId);
   const tokenCount = Math.ceil(input.length / 4);
 
@@ -247,6 +239,13 @@ export default function Chat() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingContent]);
+
+  // Load cache stats on mount
+  useEffect(() => {
+    learningCacheService.getStats().then(stats => {
+      setCacheStats({ totalEntries: stats.totalEntries, totalHits: stats.totalHits });
+    });
+  }, []);
 
   const loadConversations = async () => {
     if (isGuest) {
@@ -307,7 +306,7 @@ export default function Chat() {
     if (isGuest) {
       const updated = conversations.filter((c) => c.id !== id);
       setConversations(updated);
-      localStorage.setItem('flash_guest_conversations', JSON.stringify(updated));
+      localStorage.setItem('zevronat_guest_conversations', JSON.stringify(updated));
       if (currentConversationId === id) {
         setCurrentConversationId(updated[0]?.id || null);
         setMessages([]);
@@ -339,7 +338,6 @@ export default function Chat() {
       const check = uploadTrackerService.canUpload(file.size, userIdKey, effectivePlan);
       if (!check.allowed) {
         toast.error(check.reason || 'Upload limit reached');
-        setUpgradeModal({ open: true, feature: 'storage_quota' });
         break;
       }
 
@@ -366,12 +364,7 @@ export default function Chat() {
     if (!textToSend && attachedImages.length === 0) return;
     if (isLoading) return;
 
-    const cost = estimateCredits(selectedModel, selectedEffort);
-    if (!deductRealtimeCredits(cost)) {
-      toast.error(`Insufficient credits (${realtimeCredits} left). Upgrade your plan to continue!`);
-      setUpgradeModal({ open: true, feature: 'credits' });
-      return;
-    }
+    // No credit cost - everything is free
 
     const moderation = moderateContent(textToSend);
     if (!moderation.isAppropriate && moderation.category === 'harmful') {
@@ -386,10 +379,6 @@ export default function Chat() {
     }
 
     if (isImageGenerationRequest(textToSend)) {
-      if (isGuest) {
-        toast.error('Image generation requires an account.');
-        return;
-      }
       setIsLoading(true);
       try {
         const img = attachedImages.length > 0
@@ -519,11 +508,16 @@ export default function Chat() {
             model: selectedModel,
             inputTokens: m.inputTokens,
             outputTokens: m.outputTokens,
-            creditsUsed: cost,
+            creditsUsed: 0,
             source: 'chat',
             responseMs: m.durationMs,
           }).catch(() => {});
         }
+
+        // Refresh cache stats
+        learningCacheService.getStats().then(stats => {
+          setCacheStats({ totalEntries: stats.totalEntries, totalHits: stats.totalHits });
+        });
       }
     } catch (error: any) {
       toast.error(error?.message || 'Connection error');
@@ -533,18 +527,18 @@ export default function Chat() {
     }
   };
 
-  // Shared File Public Web Viewer (when visiting flashai.rf.gd/?shared_file=slug)
+  // Shared File Public Web Viewer (when visiting with ?shared_file=slug)
   if (sharedRecord) {
     return (
-      <div className="min-h-screen bg-background text-foreground p-6 flex flex-col items-center">
+      <div className="min-h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-white p-6 flex flex-col items-center">
         <div className="max-w-4xl w-full space-y-4">
-          <div className="flex items-center justify-between p-4 rounded-2xl border bg-card">
+          <div className="flex items-center justify-between p-4 rounded-2xl border bg-white dark:bg-gray-900 shadow-sm">
             <div>
               <h1 className="text-lg font-bold flex items-center gap-2">
                 🌐 Shared File: {sharedRecord.filename}
               </h1>
-              <p className="text-xs text-muted-foreground">
-                Hosted via Flash AI ({sharedRecord.publicUrl})
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Hosted via Zevronat AI ({sharedRecord.publicUrl})
               </p>
             </div>
             <div className="flex gap-2">
@@ -562,11 +556,11 @@ export default function Chat() {
                 <Download className="w-4 h-4 mr-1.5" /> Download File
               </Button>
               <Button size="sm" variant="outline" onClick={() => navigate('/')}>
-                Open Flash AI
+                Open Zevronat AI
               </Button>
             </div>
           </div>
-          <pre className="p-5 rounded-2xl bg-slate-950 text-slate-100 text-xs font-mono overflow-x-auto">
+          <pre className="p-5 rounded-2xl bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-xs font-mono overflow-x-auto">
             <code>{sharedRecord.content}</code>
           </pre>
         </div>
@@ -575,109 +569,152 @@ export default function Chat() {
   }
 
   return (
-    <div className="flex h-screen h-[100dvh] min-h-0 overflow-hidden bg-background">
-      <ChatHistory
-        conversations={conversations}
-        currentConversationId={currentConversationId}
-        onSelectConversation={(id) => { setCurrentConversationId(id); setIsSidebarOpen(false); }}
-        onNewConversation={handleNewConversation}
-        onDeleteConversation={handleDeleteConversation}
-        onRenameConversation={handleRenameConversation}
-        systemPrompts={systemPrompts}
-        onSystemPromptChange={(id, p) => {
-          const next = { ...systemPrompts, [id]: p };
-          setSystemPrompts(next);
-          localStorage.setItem('flash_system_prompts', JSON.stringify(next));
-        }}
-        isOpen={isSidebarOpen}
-        onClose={() => setIsSidebarOpen(false)}
-      />
+    <div className="flex h-screen h-[100dvh] min-h-0 overflow-hidden bg-white dark:bg-gray-950">
+      {/* Sidebar - Chat History */}
+      <aside className={`fixed inset-y-0 left-0 z-40 w-72 md:w-80 transform transition-transform duration-300 bg-white dark:bg-gray-950 border-r border-gray-200 dark:border-gray-800 shadow-lg ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
+        <div className="flex flex-col h-full">
+          {/* Sidebar Header */}
+          <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-800">
+            <div className="flex items-center gap-2">
+              <ZevronatLogo className="w-8 h-8" />
+              <span className="text-xl font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 bg-clip-text text-transparent">
+                Zevronat AI
+              </span>
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => setIsSidebarOpen(false)} className="md:hidden">
+              <X className="w-5 h-5" />
+            </Button>
+          </div>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Responsive Header */}
-        <header className="border-b border-border/60 bg-card/80 backdrop-blur-md sticky top-0 z-30">
-          <div className="container mx-auto px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-              <Button variant="ghost" size="icon" onClick={() => setIsSidebarOpen(true)} className="md:hidden shrink-0 h-8 w-8">
-                <Menu className="w-4 h-4" />
+          {/* New Chat Button */}
+          <div className="p-4 border-b border-gray-200 dark:border-gray-800">
+            <Button
+              onClick={handleNewConversation}
+              className="w-full justify-start gap-3 text-left bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800"
+            >
+              <MessageSquare className="w-5 h-5" />
+              <span className="font-medium">New Chat</span>
+            </Button>
+          </div>
+
+          {/* Conversation List */}
+          <div className="flex-1 overflow-y-auto p-3 space-y-1">
+            {conversations.length === 0 ? (
+              <div className="text-center py-8 text-gray-500 dark:text-gray-400 text-sm">
+                No conversations yet.<br />Start a new chat!
+              </div>
+            ) : (
+              conversations.map((conv) => (
+                <div
+                  key={conv.id}
+                  className={cn(
+                    'relative group rounded-xl px-3 py-2.5 cursor-pointer transition-all',
+                    currentConversationId === conv.id
+                      ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  )}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MessageSquare className="w-4 h-4 flex-shrink-0" />
+                    <span className="truncate text-sm font-medium">{conv.title || 'New Chat'}</span>
+                  </div>
+                  <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-2 top-1/2 -translate-y-1/2 flex gap-1">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleRenameConversation(conv.id, prompt('New title:', conv.title) || conv.title); }}
+                      className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-xs text-gray-400"
+                      title="Rename"
+                    >
+                      <Code className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleDeleteConversation(conv.id); }}
+                      className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-red-500"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Sidebar Footer - Cache Stats */}
+          {cacheStats && (
+            <div className="p-3 border-t border-gray-200 dark:border-gray-800">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start gap-2 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                onClick={() => setShowCacheStats(!showCacheStats)}
+              >
+                <History className="w-4 h-4" />
+                <span>Learning Cache: {cacheStats.totalEntries} entries, {cacheStats.totalHits} hits</span>
+                <ChevronDown className={cn('w-3 h-3 ml-auto transition-transform', showCacheStats && 'rotate-180')} />
               </Button>
-              <FlashLogo className="w-7 h-7 rounded-lg shrink-0" />
-              <span className="font-semibold text-sm tracking-tight hidden lg:inline-block shrink-0">Flash AI</span>
+              {showCacheStats && (
+                <div className="mt-2 text-xs text-gray-500 dark:text-gray-400 space-y-1">
+                  <p>Responses are cached locally for instant repeat answers.</p>
+                  <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600 p-1" onClick={() => learningCacheService.clearCache().then(() => setCacheStats({ totalEntries: 0, totalHits: 0 }))}>
+                    Clear Cache
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
 
-              {currentConv && (
-                <div className="flex items-center gap-1 min-w-0 max-w-[110px] xs:max-w-[150px] sm:max-w-[220px] pl-1.5 border-l border-border/40">
-                  <span className="text-xs text-muted-foreground truncate block">
-                    {currentConv.title || 'New Chat'}
+          <div className="p-3 border-t border-gray-200 dark:border-gray-800">
+            <Button variant="ghost" size="sm" className="w-full justify-start gap-2" onClick={() => navigate('/terms')}>
+              <FileText className="w-4 h-4" />
+              <span>Terms of Service</span>
+            </Button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Sidebar Overlay for Mobile */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/50 md:hidden"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
+
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col min-w-0 md:ml-0">
+        {/* Top Bar */}
+        <header className="border-b border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur sticky top-0 z-30">
+          <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+            <Button variant="ghost" size="icon" onClick={() => setIsSidebarOpen(true)} className="md:hidden">
+              <Menu className="w-5 h-5" />
+            </Button>
+
+            <div className="flex-1 max-w-4xl mx-auto">
+              {/* Centered Search/Input Area when no messages */}
+              {messages.length === 0 && !streamingContent && !currentConversationId ? null : (
+                <div className="flex items-center gap-2">
+                  <ZevronatLogo className="w-7 h-7" />
+                  <span className="text-lg font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 bg-clip-text text-transparent hidden sm:inline">
+                    Zevronat AI
+                  </span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400 hidden md:inline">
+                    Powered by Zevzenith 1.2
                   </span>
                 </div>
               )}
-
-              {messages.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => currentConversationId ? handleDeleteConversation(currentConversationId) : setMessages([])}
-                  className="h-7 w-7 sm:w-auto sm:px-2 text-xs text-muted-foreground hover:text-destructive shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline ml-1">Clear</span>
-                </Button>
-              )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Real-Time Credits Badge */}
-              <div
-                onClick={() => navigate('/plans')}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] font-semibold cursor-pointer hover:bg-primary/15 transition-colors"
-                title="Real-time remaining credits"
-              >
-                <Zap className="w-3 h-3 shrink-0" />
-                <span className="tabular-nums font-mono">{realtimeCredits.toLocaleString()} cr</span>
-              </div>
-
-              {/* Real-Time Upload Quota Indicator */}
-              <div
-                onClick={() => navigate('/media-hub')}
-                className="hidden md:flex items-center gap-1 px-2.5 py-1 rounded-full border border-border bg-muted/50 text-muted-foreground text-[11px] cursor-pointer hover:text-foreground"
-                title="Real-time upload storage used"
-              >
-                <HardDrive className="w-3 h-3 text-primary shrink-0" />
-                <span>
-                  {uploadTrackerService.formatBytes(usedUploadBytes)} / {uploadTrackerService.formatBytes(maxUploadBytes)}
-                </span>
-              </div>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => navigate('/api-keys')}
-                className="hidden sm:flex h-7 px-2 text-xs gap-1"
-              >
-                <Key className="w-3 h-3 text-primary" />
-                <span>API Keys</span>
-              </Button>
-
-              {(isGuest || effectivePlan === 'free' || effectivePlan === 'plus') && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => navigate('/plans')}
-                  className="h-7 px-2 text-[11px] sm:text-xs text-primary border-primary/40 hover:bg-primary/10 shrink-0"
-                >
-                  <ArrowUp className="w-3 h-3 mr-0.5" />
-                  Upgrade
-                </Button>
-              )}
-
+            <div className="flex items-center gap-2">
+              {/* Theme Toggle */}
               <ThemeToggle />
 
+              {/* User Menu */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="rounded-full w-8 h-8 shrink-0">
+                  <Button variant="ghost" size="icon" className="rounded-full w-8 h-8">
                     <Avatar className="w-7 h-7">
                       <AvatarImage src={profile?.avatar_url || undefined} />
-                      <AvatarFallback className="bg-primary/20 text-primary text-[11px] font-semibold">
+                      <AvatarFallback className="bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 text-[11px] font-semibold">
                         {isGuest ? 'G' : (profile?.username?.[0] || profile?.email?.[0] || 'U').toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
@@ -686,21 +723,29 @@ export default function Chat() {
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuLabel>
                     <p className="text-sm font-semibold">{displayName}</p>
-                    <p className="text-xs text-muted-foreground capitalize">
-                      {effectivePlan} Plan · {realtimeCredits.toLocaleString()} credits
+                    <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">
+                      Free Plan · Unlimited
                     </p>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => navigate('/plans')}><Crown className="mr-2 h-4 w-4 text-amber-500" />Plans & Credits</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate('/api-keys')}><Key className="mr-2 h-4 w-4 text-primary" />Real-Time API Keys</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate('/media-hub')}><FolderOpen className="mr-2 h-4 w-4" />Media & Files Hub</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate('/settings')}><SettingsIcon className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setIsInstallAppOpen(true)}><Download className="mr-2 h-4 w-4 text-cyan-500" />Download App</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setIsBugReportOpen(true)}><Bug className="mr-2 h-4 w-4 text-rose-500" />Report a Bug</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/settings')}>
+                    <SettingsIcon className="mr-2 h-4 w-4" />Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/api-keys')}>
+                    <Key className="mr-2 h-4 w-4 text-indigo-500" />Free API Keys
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setIsInstallAppOpen(true)}>
+                    <Download className="mr-2 h-4 w-4 text-cyan-500" />Download App
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setIsBugReportOpen(true)}>
+                    <Bug className="mr-2 h-4 w-4 text-rose-500" />Report a Bug
+                  </DropdownMenuItem>
                   {profile?.role === 'admin' && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => navigate('/admin')}><User className="mr-2 h-4 w-4" />Admin Dashboard</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => navigate('/admin')}>
+                        <User className="mr-2 h-4 w-4" />Admin Dashboard
+                      </DropdownMenuItem>
                     </>
                   )}
                   <DropdownMenuSeparator />
@@ -713,7 +758,7 @@ export default function Chat() {
                         signOut();
                       }
                     }}
-                    className="text-destructive"
+                    className="text-red-600 dark:text-red-400"
                   >
                     <LogOut className="mr-2 h-4 w-4" />
                     {isGuest ? 'Exit Guest Mode' : 'Sign Out'}
@@ -724,38 +769,50 @@ export default function Chat() {
           </div>
         </header>
 
-        {/* Chat Messages & 42 Hero Greetings */}
+        {/* Chat Messages Area */}
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="container mx-auto px-4 xl:px-6 py-6 max-w-4xl">
-            {messages.length === 0 && !streamingContent ? (
-              <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-                <FlashLogo className="mb-5 h-16 w-16 rounded-2xl shadow-lg" />
-                <h2 className="text-2xl sm:text-3xl font-bold mb-2 gradient-text max-w-xl">
+          <div className="max-w-4xl mx-auto px-4 py-8 w-full">
+            {/* Empty State - Perplexity Style */}
+            {messages.length === 0 && !streamingContent && !currentConversationId ? (
+              <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
+                <ZevronatLogo className="mb-6 h-20 w-20 rounded-2xl shadow-lg" />
+                <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4 max-w-2xl text-balance">
                   {heroGreeting}
-                </h2>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Real-time streaming, Claude-style ready-to-open artifacts, and instant web file hosting.
+                </h1>
+                <p className="text-lg text-gray-500 dark:text-gray-400 mb-8 max-w-xl">
+                  Ask anything, generate code, create images, or explore ideas with Zevzenith 1.2 — our best model ever.
                 </p>
-                <div className="flex items-center gap-2 mb-6 flex-wrap justify-center text-xs">
-                  <span className="px-3 py-1 rounded-full bg-primary/10 text-primary font-medium">
-                    ⚡ {realtimeCredits.toLocaleString()} Credits Available
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-muted text-muted-foreground font-medium">
-                    💾 {uploadTrackerService.formatBytes(maxUploadBytes - usedUploadBytes)} Upload Space Free
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 w-full max-w-2xl">
+
+                {/* Suggestion Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 w-full max-w-3xl mb-8">
                   {SUGGESTIONS.map((s, idx) => (
                     <SuggestionCard key={idx} {...s} onClick={() => { setInput(s.prompt); textareaRef.current?.focus(); }} />
                   ))}
                 </div>
+
+                {/* Feature Badges */}
+                <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                  <Badge variant="secondary" className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800">
+                    <Bot className="w-3 h-3 mr-1.5" /> Zevzenith 1.2
+                  </Badge>
+                  <Badge variant="secondary" className="bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-200 dark:border-green-800">
+                    <Sparkles className="w-3 h-3 mr-1.5" /> Free Forever
+                  </Badge>
+                  <Badge variant="secondary" className="bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                    <Brain className="w-3 h-3 mr-1.5" /> Learning Cache
+                  </Badge>
+                  <Badge variant="secondary" className="bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
+                    <Code className="w-3 h-3 mr-1.5" /> Code Artifacts
+                  </Badge>
+                </div>
               </div>
             ) : (
+              /* Messages List */
               <div className="space-y-6">
                 {messages.map((message) => {
                   const artifacts = message.role === 'model' ? extractArtifactsFromContent(message.content) : [];
                   return (
-                    <div key={message.id} className="space-y-2">
+                    <div key={message.id} className="space-y-2 animate-in fade-in-50 slide-in-from-bottom-2 duration-300">
                       <MessageBubble
                         messageId={message.id}
                         role={message.role}
@@ -792,26 +849,26 @@ export default function Chat() {
           </div>
         </div>
 
-        {/* Input Composer (Voice Removed) */}
-        <div className="border-t border-border/60 bg-card/60 backdrop-blur-md">
-          <div className="container mx-auto px-3 sm:px-4 py-2.5 max-w-3xl">
+        {/* Input Composer - Perplexity Style */}
+        <div className="border-t border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur">
+          <div className="max-w-4xl mx-auto px-4 py-4">
             {attachedImages.length > 0 && (
-              <div className="flex flex-wrap gap-2 mb-2 p-2 bg-muted/40 rounded-xl border border-border/50">
+              <div className="flex flex-wrap gap-2 mb-3 p-2 bg-gray-100 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
                 {attachedImages.map((image, index) => (
-                  <div key={index} className="relative group rounded-lg overflow-hidden border border-border/60">
+                  <div key={index} className="relative group rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700">
                     <img src={`data:${image.mimeType};base64,${image.data}`} alt={image.name} className="w-14 h-14 object-cover" />
                     <button
                       onClick={() => setAttachedImages(attachedImages.filter((_, i) => i !== index))}
-                      className="absolute top-0.5 right-0.5 bg-destructive text-white rounded-full p-0.5"
+                      className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                     >
-                      <X className="w-2.5 h-2.5" />
+                      <X className="w-3 h-3" />
                     </button>
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="rounded-3xl border border-border bg-background/90 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15 transition-all shadow-md">
+            <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all shadow-sm">
               <div className="relative">
                 <textarea
                   ref={textareaRef}
@@ -823,54 +880,66 @@ export default function Chat() {
                       handleSend();
                     }
                   }}
-                  placeholder={`Message ${selectedModelDef.name}…`}
+                  placeholder={messages.length === 0 ? 'Ask anything...' : `Message ${selectedModelDef.name}…`}
                   disabled={isLoading}
                   rows={1}
-                  className="w-full resize-none bg-transparent px-4 pt-3 pb-2 text-sm leading-6 focus:outline-none min-h-[48px]"
+                  className="w-full resize-none bg-transparent px-4 py-3 text-base leading-6 focus:outline-none min-h-[52px] max-h-[200px]"
                 />
                 {tokenCount > 0 && (
-                  <span className="absolute top-2.5 right-3 text-[10px] text-muted-foreground/50 font-mono">
+                  <span className="absolute top-3 right-10 text-[10px] text-gray-400 dark:text-gray-500 font-mono">
                     ~{tokenCount}t
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-1.5 px-3 pb-2 pt-1 border-t border-border/30">
-                <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} className="hidden" />
+              <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-1 border-t border-gray-100 dark:border-gray-800">
+                <div className="flex items-center gap-1.5 flex-1">
+                  {/* File Upload */}
+                  <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} className="hidden" />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isLoading}
+                    title="Attach files"
+                    className="flex items-center justify-center h-9 w-9 rounded-lg text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  >
+                    <Paperclip className="w-4.5 h-4.5" />
+                  </button>
 
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {/* Model Selector */}
-                  <DropdownMenu open={showModelMenu} onOpenChange={setShowModelMenu}>
+                  {/* Voice Mode Button */}
+                  <button
+                    type="button"
+                    onClick={() => setIsVoiceModeOpen(true)}
+                    disabled={isLoading}
+                    title="Voice Mode"
+                    className="flex items-center justify-center h-9 w-9 rounded-lg text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-colors"
+                  >
+                    <Mic className="w-4.5 h-4.5" />
+                  </button>
+
+                  {/* Mode Selector */}
+                  <DropdownMenu open={showModeMenu} onOpenChange={setShowModeMenu}>
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium border border-primary/30 bg-primary/10 text-primary"
+                        className="flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"
                       >
-                        {isAccureModel ? <Brain className="w-3.5 h-3.5" /> : <Zap className="w-3.5 h-3.5" />}
-                        <span>{selectedModelDef.name}</span>
-                        <ChevronDown className="w-3 h-3" />
+                        <span className="text-base">{AI_MODES.find(m => m.id === activeMode)?.icon || '💬'}</span>
+                        <span className="hidden sm:inline">{AI_MODES.find(m => m.id === activeMode)?.name || 'General'}</span>
+                        <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-60">
-                      {ALL_MODELS.map((m) => {
-                        const locked = !allowedModels.includes(m.id);
-                        return (
-                          <DropdownMenuItem
-                            key={m.id}
-                            onClick={() => {
-                              if (locked) {
-                                setUpgradeModal({ open: true, feature: m.name });
-                              } else {
-                                setSelectedModel(m.id);
-                              }
-                            }}
-                            className="text-xs flex items-center justify-between"
-                          >
-                            <span>{m.icon} {m.name}</span>
-                            {locked && <Crown className="w-3.5 h-3.5 text-amber-500" />}
-                          </DropdownMenuItem>
-                        );
-                      })}
+                    <DropdownMenuContent align="start" className="w-40">
+                      {AI_MODES.map((m) => (
+                        <DropdownMenuItem
+                          key={m.id}
+                          onClick={() => setActiveMode(m.id)}
+                          className="text-sm flex items-center gap-2"
+                        >
+                          <span className="text-base">{m.icon}</span>
+                          <span>{m.name}</span>
+                        </DropdownMenuItem>
+                      ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
 
@@ -879,45 +948,24 @@ export default function Chat() {
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        className={cn('flex items-center gap-1 h-7 px-2 rounded-lg text-xs font-medium border capitalize', EFFORT_TONES[selectedEffort])}
+                        className={cn('flex items-center gap-1 h-9 px-3 rounded-lg text-sm font-medium border capitalize', EFFORT_TONES[selectedEffort])}
                       >
-                        <Gauge className="w-3 h-3" />
-                        <span>{selectedEffort}</span>
+                        <Gauge className="w-3.5 h-3.5" />
+                        <span className="capitalize">{selectedEffort}</span>
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                       {EFFORT_LEVELS.map((e) => (
                         <DropdownMenuItem
                           key={e}
-                          onClick={() => {
-                            if (!allowedEfforts.includes(e)) {
-                              setUpgradeModal({ open: true, feature: `${e} effort` });
-                            } else {
-                              setSelectedEffort(e);
-                            }
-                          }}
-                          className="text-xs capitalize"
+                          onClick={() => setSelectedEffort(e)}
+                          className="text-sm capitalize"
                         >
                           {e} effort
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
-
-                  {/* File Upload Button */}
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isLoading}
-                    title={`Upload file (${uploadTrackerService.formatBytes(usedUploadBytes)} / ${uploadTrackerService.formatBytes(maxUploadBytes)})`}
-                    className="flex items-center justify-center h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-                  >
-                    <Paperclip className="w-3.5 h-3.5" />
-                  </button>
-
-                  <span className="text-[10px] text-muted-foreground hidden sm:inline">
-                    -{estimateCredits(selectedModel, selectedEffort)} cr/msg
-                  </span>
                 </div>
 
                 {/* Send / Stop Button */}
@@ -926,22 +974,29 @@ export default function Chat() {
                   onClick={isLoading ? () => abortControllerRef.current?.abort() : () => handleSend()}
                   disabled={!isLoading && !input.trim() && attachedImages.length === 0}
                   className={cn(
-                    'flex items-center justify-center h-8 w-8 rounded-xl transition-all disabled:opacity-30',
-                    isLoading ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground'
+                    'flex items-center justify-center h-10 w-10 rounded-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed',
+                    isLoading
+                      ? 'bg-red-500 text-white hover:bg-red-600 shadow-lg shadow-red-500/25'
+                      : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-500/25'
                   )}
                 >
-                  {isLoading ? <Square className="w-3.5 h-3.5 fill-current" /> : <Send className="w-4 h-4" />}
+                  {isLoading ? <Square className="w-4 h-4 fill-current" /> : <Send className="w-5 h-5" />}
                 </button>
               </div>
             </div>
+
+            {/* Hint Text */}
+            <p className="text-center text-xs text-gray-400 dark:text-gray-500 mt-2">
+              Press <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300 font-mono">Enter</kbd> to send · <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300 font-mono">Shift+Enter</kbd> for new line
+            </p>
           </div>
         </div>
       </div>
 
+      {/* Modals */}
       <UpgradeModal
-        open={upgradeModal.open}
-        onClose={() => setUpgradeModal({ open: false })}
-        featureName={upgradeModal.feature}
+        open={false}
+        onClose={() => {}}
       />
       <VideoGenerationModal open={isVideoStudioOpen} onOpenChange={setIsVideoStudioOpen} initialPrompt={videoStudioPrompt} />
       <GameBridgeModal open={isGameBridgeOpen} onOpenChange={setIsGameBridgeOpen} initialTopic={gameBridgeTopic} />
@@ -952,6 +1007,16 @@ export default function Chat() {
       />
       <AppInstallModal open={isInstallAppOpen} onOpenChange={setIsInstallAppOpen} />
       <BugReportModal open={isBugReportOpen} onOpenChange={setIsBugReportOpen} />
+      {isVoiceModeOpen && (
+        <LiveVoiceModeModal
+          open={isVoiceModeOpen}
+          onOpenChange={setIsVoiceModeOpen}
+          onSendMessage={handleSend}
+        />
+      )}
     </div>
   );
 }
+
+// Import LiveVoiceModeModal dynamically to avoid circular dependency
+import { LiveVoiceModeModal } from '@/components/voice/LiveVoiceModeModal';

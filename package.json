@@ -1,6 +1,6 @@
 {
-  "name": "miaoda-react-admin",
-  "version": "0.0.1",
+  "name": "zevronat-ai",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",

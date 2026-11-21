@@ -8,17 +8,17 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { flags } from '@/lib/flags';
 
-const README_MD = `# Flash AI — Beta v0.1
+const README_MD = `# Zevronat AI — Beta v0.1
 
-Welcome to the Flash AI beta build.
+Welcome to the Zevronat AI beta build.
 
 ## Getting Started
 1. Open \`index.html\` in any modern browser.
-2. Sign in with your Flash AI account.
+2. Sign in with your Zevronat AI account.
 3. Start chatting!
 
 ## Features in this build
-- Multi-model chat (Flash F1–F6, Accure A1–A4)
+- Single model: Zevzenith 1.2 (Our best model ever)
 - Image generation via /imagine
 - Conversation history with search
 - Dark / light theme
@@ -29,7 +29,7 @@ const CHANGELOG_MD = `# Changelog
 
 ## v0.1-beta (current)
 - Initial beta release
-- Dual model family (Flash + Accure)
+- Image generation via /imagine
 - 5-effort-level system
 - ChatGPT-style image generation studio
 - Owner-only Beta mode learning loop
@@ -42,7 +42,7 @@ const INDEX_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Flash AI — Beta v0.1</title>
+  <title>Zevronat AI — Beta v0.1</title>
   <style>
     body { font-family: sans-serif; display: flex; align-items: center;
            justify-content: center; min-height: 100vh; margin: 0;
@@ -59,7 +59,7 @@ const INDEX_HTML = `<!DOCTYPE html>
 </head>
 <body>
   <div class="card">
-    <h1>⚡ Flash AI</h1>
+    <h1>⚡ Zevronat AI</h1>
     <p>Beta v0.1 — offline reference build</p>
     <a href="https://flash-ai.app">Open Live App</a>
   </div>
@@ -124,7 +124,7 @@ export function DownloadBetaZip() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      toast.success('Flash AI Beta v0.1 downloaded!');
+      toast.success('Zevronat AI Beta v0.1 downloaded!');
     } catch (err) {
       toast.error('Download failed. Please try again.');
     } finally {

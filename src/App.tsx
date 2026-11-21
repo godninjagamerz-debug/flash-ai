@@ -58,7 +58,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <ThemeProvider defaultTheme="dark" storageKey="flash-ui-theme">
+    <ThemeProvider defaultTheme="light" storageKey="zevronat-ui-theme">
       {showSplash && !hasSeenSplash && (
         <SplashScreen onComplete={handleSplashComplete} />
       )}

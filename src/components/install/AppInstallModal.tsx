@@ -58,7 +58,7 @@ export function AppInstallModal({ open, onOpenChange }: AppInstallModalProps) {
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
-        toast.success('Flash AI installed successfully on your device!');
+        toast.success('Zevronat AI installed successfully on your device!');
         setIsInstalled(true);
       }
       setDeferredPrompt(null);
@@ -93,7 +93,7 @@ export function AppInstallModal({ open, onOpenChange }: AppInstallModalProps) {
             </div>
             <div>
               <DialogTitle className="text-xl font-bold flex items-center gap-2">
-                Download & Install Flash AI
+                Download & Install Zevronat AI
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
                   Multi-Device Ready
                 </span>
@@ -118,7 +118,7 @@ export function AppInstallModal({ open, onOpenChange }: AppInstallModalProps) {
               <p className="text-xs text-muted-foreground">
                 {isInstalled
                   ? 'Application is currently running in desktop standalone mode.'
-                  : 'Installs Flash AI directly into your OS app launcher, taskbar, and dock.'}
+                  : 'Installs Zevronat AI directly into your OS app launcher, taskbar, and dock.'}
               </p>
             </div>
 
@@ -171,7 +171,7 @@ export function AppInstallModal({ open, onOpenChange }: AppInstallModalProps) {
             </div>
 
             <p className="text-[11px] text-muted-foreground">
-              Run this in PowerShell to launch Flash AI in dedicated borderless application mode:
+              Run this in PowerShell to launch Zevronat AI in dedicated borderless application mode:
             </p>
 
             <div className="p-3 rounded-xl bg-black/60 border border-white/10 font-mono text-[11px] text-emerald-400 break-all select-all">

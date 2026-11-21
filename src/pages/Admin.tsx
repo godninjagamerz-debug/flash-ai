@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  Shield, 
-  Users, 
-  Crown, 
-  Zap, 
-  Search, 
-  MessageSquare, 
+import {
+  ArrowLeft,
+  Shield,
+  Users,
+  Crown,
+  Zap,
+  Search,
+  MessageSquare,
   TrendingUp,
   Eye,
   Trash2,
   X,
-  CreditCard,
   RotateCcw,
   AlertTriangle,
   PlusCircle,
@@ -47,7 +46,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PaymentVerification } from '@/components/admin/PaymentVerification';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/db/supabase';
@@ -455,14 +453,10 @@ export default function Admin() {
 
         {/* Tabs for User Management, Payments, Offers, Analytics, Bug Reports */}
         <Tabs defaultValue="users" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-5 h-14 bg-card border-2 border-border shadow-xl">
+          <TabsList className="grid w-full grid-cols-4 h-14 bg-card border-2 border-border shadow-xl">
             <TabsTrigger value="users" className="text-sm font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-primary data-[state=active]:to-accent data-[state=active]:text-white">
               <Users className="w-4 h-4 mr-1.5" />
               Users
-            </TabsTrigger>
-            <TabsTrigger value="payments" className="text-sm font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-primary data-[state=active]:to-accent data-[state=active]:text-white">
-              <CreditCard className="w-4 h-4 mr-1.5" />
-              Payments
             </TabsTrigger>
             <TabsTrigger value="offers" className="text-sm font-semibold data-[state=active]:bg-gradient-to-r data-[state=active]:from-primary data-[state=active]:to-accent data-[state=active]:text-white">
               <PlusCircle className="w-4 h-4 mr-1.5" />
@@ -718,10 +712,6 @@ export default function Admin() {
             )}
           </CardContent>
         </Card>
-          </TabsContent>
-
-          <TabsContent value="payments">
-            <PaymentVerification />
           </TabsContent>
 
           {/* ── Offers Tab ── */}
@@ -1179,7 +1169,7 @@ export default function Admin() {
               <Textarea
                 value={resetMessage}
                 onChange={(e) => setResetMessage(e.target.value)}
-                placeholder="Example: Your account has been reset due to system maintenance. Your profile and plan remain unchanged. Please start a new conversation to continue using Flash AI."
+                placeholder="Example: Your account has been reset due to system maintenance. Your profile and plan remain unchanged. Please start a new conversation to continue using Zevronat AI."
                 rows={6}
                 className="border-2 resize-none"
               />
@@ -1603,7 +1593,7 @@ function OffersPanel({ profiles, onRefresh }: { profiles?: Profile[]; onRefresh?
                 <Sparkles className="w-4 h-4 text-primary" />
                 <span>+ 1 Month Free Plus</span>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5">30 days fast Flash F1-F6 models</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">30 days fast Zevronat F1-F6 models</p>
             </Button>
 
             <Button
@@ -1828,7 +1818,7 @@ function OffersPanel({ profiles, onRefresh }: { profiles?: Profile[]; onRefresh?
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="pro_1m">1 Month Free Pro Plan (All Models)</SelectItem>
-                  <SelectItem value="plus_1m">1 Month Free Plus Plan (Fast Flash)</SelectItem>
+                  <SelectItem value="plus_1m">1 Month Free Plus Plan (Fast Zevronat)</SelectItem>
                   <SelectItem value="credits_500">+500 Bonus AI Credits</SelectItem>
                   <SelectItem value="free_lifetime">100% Free Lifetime Pro</SelectItem>
                 </SelectContent>

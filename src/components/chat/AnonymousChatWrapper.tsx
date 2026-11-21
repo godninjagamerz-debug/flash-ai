@@ -46,7 +46,7 @@ export function AnonymousChatWrapper({ children }: AnonymousChatWrapperProps) {
               <AlertCircle className="w-5 h-5 text-amber-400 flex-shrink-0" />
               <div className="flex-1">
                 <p className="text-sm text-amber-100 font-medium">
-                  You're using Flash AI in guest mode
+                  You're using Zevronat AI in guest mode
                 </p>
                 <p className="text-xs text-amber-200/80">
                   {remainingCredits > 0 

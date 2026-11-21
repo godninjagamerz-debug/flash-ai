@@ -1,26 +1,24 @@
 /**
- * Voice Assistant Service (8 Distinct Voice Profiles)
+ * Voice Assistant Service - Zevronat AI Voice Mode
  *
- * 1. ChatGPT Breeze (Warm, conversational, dynamic inflection)
- * 2. Google Neural Clear (Clean, articulate studio presentation)
- * 3. Siri / Soft Gentle (Intimate, relaxed, calming cadence)
- * 4. Deep Resonance (Authoritative, rich lower-harmonic bass)
- * 5. Bright Energy (Upbeat, expressive, engaging)
- * 6. Classic Narrator (Storybook style, dramatic pauses)
- * 7. Studio Broadcast (Crisp journalistic precision)
- * 8. Minimalist AI (Balanced, futuristic, modern synthetic tone)
+ * Supports multiple voice providers:
+ * 1. Web Speech API (Browser built-in) - Free, no setup required
+ * 2. Google AI Studio Live API - High quality, requires API key
  *
  * Features:
  * - SpeechSynthesis Web API with automated browser voice matching
- * - Procedural Web Audio API sound synthesis fallback (so audio always plays even if OS has no voices installed)
+ * - Google AI Studio Live API integration for premium voice
+ * - Procedural Web Audio API sound synthesis fallback
  * - Real-time audio waveform emission for visualizer animations
  * - LocalStorage persistence for user preferences
  */
 
+export type VoiceProvider = 'browser' | 'google-ai-studio';
+
 export interface VoiceProfile {
   id: string;
   name: string;
-  category: 'ChatGPT' | 'Google' | 'Apple/Siri' | 'Deep' | 'Energetic' | 'Narrator' | 'Studio' | 'Minimalist';
+  provider: VoiceProvider;
   description: string;
   avatarIcon: string;
   tag: string;
@@ -30,143 +28,240 @@ export interface VoiceProfile {
   preferredVoiceNames: string[];
   sampleQuote: string;
   accentColor: string;
+  // Google AI Studio specific
+  googleVoiceName?: string;
+  googleModel?: string;
 }
 
 export const VOICE_PROFILES: VoiceProfile[] = [
+  // Browser-based voices (free, no API key needed)
   {
-    id: 'chatgpt_warm',
-    name: 'ChatGPT Breeze',
-    category: 'ChatGPT',
-    description: 'Warm, natural conversational cadence with fluid emotional inflection',
+    id: 'zevronat_natural',
+    name: 'Zevronat Natural',
+    provider: 'browser',
+    description: 'Natural, balanced voice optimized for clarity',
     avatarIcon: '🎙️',
-    tag: 'Conversational',
-    pitch: 1.05,
-    rate: 1.02,
-    gender: 'female',
-    preferredVoiceNames: ['Samantha', 'Google US English', 'Microsoft Zira', 'Karen', 'Victoria'],
-    sampleQuote: "Hey there! I'm ready to help you brainstorm ideas, write code, or just talk through problems.",
-    accentColor: '#10B981',
-  },
-  {
-    id: 'google_neural',
-    name: 'Google Neural Clear',
-    category: 'Google',
-    description: 'Crisp, studio-grade neural voice with precise articulation',
-    avatarIcon: '🌐',
-    tag: 'Studio Neural',
+    tag: 'Default',
     pitch: 1.0,
     rate: 1.0,
-    gender: 'male',
-    preferredVoiceNames: ['Google UK English Male', 'Daniel', 'Microsoft David', 'Alex', 'Fred'],
-    sampleQuote: "Google Neural Engine initialized. Providing factual, precise, and structured information.",
-    accentColor: '#4285F4',
+    gender: 'neutral',
+    preferredVoiceNames: ['Google US English', 'Microsoft Zira', 'Samantha', 'Karen', 'Victoria', 'Alex', 'Daniel'],
+    sampleQuote: "Hello! I'm Zevronat AI, powered by Zevzenith 1.2. How can I help you today?",
+    accentColor: '#6366F1',
   },
   {
-    id: 'siri_soft',
-    name: 'Soft Gentle (Siri Style)',
-    category: 'Apple/Siri',
-    description: 'Relaxed, calm, and soothing cadence suitable for long reads and meditation',
+    id: 'zevronat_warm',
+    name: 'Zevronat Warm',
+    provider: 'browser',
+    description: 'Friendly, conversational tone for casual chats',
     avatarIcon: '🌸',
-    tag: 'Calm & Soothing',
-    pitch: 0.95,
-    rate: 0.92,
+    tag: 'Conversational',
+    pitch: 1.05,
+    rate: 0.98,
     gender: 'female',
-    preferredVoiceNames: ['Moira', 'Tessa', 'Fiona', 'Microsoft Susan', 'Veena'],
-    sampleQuote: "Take a deep breath. Let's take our time and work through your project step by step.",
+    preferredVoiceNames: ['Samantha', 'Google US English', 'Microsoft Zira', 'Karen', 'Victoria', 'Moira', 'Tessa'],
+    sampleQuote: "Hi there! Ready to explore ideas together?",
     accentColor: '#EC4899',
   },
   {
-    id: 'deep_resonance',
-    name: 'Deep Resonance',
-    category: 'Deep',
-    description: 'Rich, deep baritone with resonant lower harmonics and commanding presence',
-    avatarIcon: '🪐',
-    tag: 'Deep Baritone',
-    pitch: 0.75,
-    rate: 0.95,
-    gender: 'male',
-    preferredVoiceNames: ['Oliver', 'Google UK English Male', 'Microsoft Mark', 'Ralph', 'Tom'],
-    sampleQuote: "Standing by. Systems are fully operational and ready for your next directive.",
-    accentColor: '#8B5CF6',
-  },
-  {
-    id: 'bright_energy',
-    name: 'Bright Energy',
-    category: 'Energetic',
-    description: 'High-tempo, enthusiastic, and cheerful cadence that brings ideas to life',
-    avatarIcon: '⚡',
-    tag: 'Upbeat & Fast',
-    pitch: 1.15,
-    rate: 1.12,
-    gender: 'female',
-    preferredVoiceNames: ['Victoria', 'Google US English', 'Samantha', 'Agnes'],
-    sampleQuote: "Let's make something amazing today! I've got your project loaded and ready to rock!",
-    accentColor: '#F59E0B',
-  },
-  {
-    id: 'classic_narrator',
-    name: 'Classic Narrator',
-    category: 'Narrator',
-    description: 'Storybook cadence with deliberate pacing and theatrical storytelling gravitas',
-    avatarIcon: '📖',
-    tag: 'Storyteller',
-    pitch: 0.88,
-    rate: 0.90,
-    gender: 'male',
-    preferredVoiceNames: ['Daniel', 'Alex', 'Bruce', 'Google UK English Male', 'Microsoft George'],
-    sampleQuote: "In a world driven by lines of code, one creator set out to build the impossible.",
-    accentColor: '#D97706',
-  },
-  {
-    id: 'studio_pro',
-    name: 'Studio Broadcast',
-    category: 'Studio',
-    description: 'Professional newsroom delivery with neutral, authoritative pacing',
+    id: 'zevronat_professional',
+    name: 'Zevronat Professional',
+    provider: 'browser',
+    description: 'Clear, articulate voice for technical content',
     avatarIcon: '📡',
-    tag: 'Journalistic',
-    pitch: 1.0,
-    rate: 1.05,
-    gender: 'female',
-    preferredVoiceNames: ['Karen', 'Samantha', 'Google US English', 'Microsoft Hazel'],
-    sampleQuote: "Reporting live with your latest code review and system optimization metrics.",
+    tag: 'Professional',
+    pitch: 0.95,
+    rate: 1.02,
+    gender: 'male',
+    preferredVoiceNames: ['Google UK English Male', 'Daniel', 'Microsoft David', 'Alex', 'Fred', 'Oliver', 'Bruce'],
+    sampleQuote: "Zevronat AI initialized. Providing accurate, structured information.",
     accentColor: '#06B6D4',
   },
   {
-    id: 'minimalist_ai',
-    name: 'Minimalist Synth',
-    category: 'Minimalist',
-    description: 'Futuristic, clean, sleek synthesized assistant with crystal clarity',
-    avatarIcon: '🤖',
-    tag: 'Futuristic AI',
-    pitch: 1.08,
-    rate: 1.08,
-    gender: 'neutral',
-    preferredVoiceNames: ['Cell', 'Zarvox', 'Trinoids', 'Google US English', 'Alex'],
-    sampleQuote: "Flash AI audio synthesizer active. Processing requests at maximum throughput.",
-    accentColor: '#10B981',
+    id: 'zevronat_energetic',
+    name: 'Zevronat Energetic',
+    provider: 'browser',
+    description: 'Upbeat, enthusiastic voice for creative work',
+    avatarIcon: '⚡',
+    tag: 'Energetic',
+    pitch: 1.1,
+    rate: 1.1,
+    gender: 'female',
+    preferredVoiceNames: ['Victoria', 'Google US English', 'Samantha', 'Agnes', 'Karen'],
+    sampleQuote: "Let's build something amazing together!",
+    accentColor: '#F59E0B',
+  },
+  {
+    id: 'zevronat_deep',
+    name: 'Zevronat Deep',
+    provider: 'browser',
+    description: 'Rich, authoritative voice for focused work',
+    avatarIcon: '🪐',
+    tag: 'Deep',
+    pitch: 0.8,
+    rate: 0.95,
+    gender: 'male',
+    preferredVoiceNames: ['Oliver', 'Google UK English Male', 'Microsoft Mark', 'Ralph', 'Tom', 'Daniel'],
+    sampleQuote: "Systems ready. Awaiting your directive.",
+    accentColor: '#8B5CF6',
+  },
+  // Google AI Studio voices (premium, requires API key)
+  {
+    id: 'google_chirp3_hd_zephyr',
+    name: 'Zephyr (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Bright, clear voice with natural prosody',
+    avatarIcon: '🌬️',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'female',
+    preferredVoiceNames: [],
+    sampleQuote: "Speaking with Google's latest Chirp 3 HD technology.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Zephyr',
+    googleModel: 'gemini-2.0-flash-live-001',
+  },
+  {
+    id: 'google_chirp3_hd_puck',
+    name: 'Puck (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Warm, friendly voice with excellent clarity',
+    avatarIcon: '🎯',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'male',
+    preferredVoiceNames: [],
+    sampleQuote: "High-definition voice synthesis from Google AI.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Puck',
+    googleModel: 'gemini-2.0-flash-live-001',
+  },
+  {
+    id: 'google_chirp3_hd_charon',
+    name: 'Charon (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Deep, authoritative voice for professional use',
+    avatarIcon: '🌊',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'male',
+    preferredVoiceNames: [],
+    sampleQuote: "Premium voice quality from Google's Chirp 3 HD.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Charon',
+    googleModel: 'gemini-2.0-flash-live-001',
+  },
+  {
+    id: 'google_chirp3_hd_koe',
+    name: 'Koe (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Soft, gentle voice for relaxed conversation',
+    avatarIcon: '🍃',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'female',
+    preferredVoiceNames: [],
+    sampleQuote: "Gentle, natural speech synthesis.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Koe',
+    googleModel: 'gemini-2.0-flash-live-001',
+  },
+  {
+    id: 'google_chirp3_hd_fenrir',
+    name: 'Fenrir (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Strong, confident voice for presentations',
+    avatarIcon: '🐺',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'male',
+    preferredVoiceNames: [],
+    sampleQuote: "Powerful voice synthesis for any content.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Fenrir',
+    googleModel: 'gemini-2.0-flash-live-001',
+  },
+  {
+    id: 'google_chirp3_hd_leda',
+    name: 'Leda (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Expressive, dynamic voice for storytelling',
+    avatarIcon: '✨',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'female',
+    preferredVoiceNames: [],
+    sampleQuote: "Expressive narration with Chirp 3 HD quality.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Leda',
+    googleModel: 'gemini-2.0-flash-live-001',
+  },
+  {
+    id: 'google_chirp3_hd_orcus',
+    name: 'Orcus (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Rich, resonant voice for deep content',
+    avatarIcon: '🏛️',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'male',
+    preferredVoiceNames: [],
+    sampleQuote: "Deep, resonant voice from Google's latest models.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Orcus',
+    googleModel: 'gemini-2.0-flash-live-001',
+  },
+  {
+    id: 'google_chirp3_hd_aoede',
+    name: 'Aoede (Chirp 3 HD)',
+    provider: 'google-ai-studio',
+    description: 'Melodic, artistic voice for creative work',
+    avatarIcon: '🎵',
+    tag: 'Chirp 3 HD',
+    pitch: 1.0,
+    rate: 1.0,
+    gender: 'female',
+    preferredVoiceNames: [],
+    sampleQuote: "Artistic voice synthesis for creative projects.",
+    accentColor: '#4285F4',
+    googleVoiceName: 'en-US-Chirp3-HD-Aoede',
+    googleModel: 'gemini-2.0-flash-live-001',
   },
 ];
 
 class VoiceAssistantService {
   private currentUtterance: SpeechSynthesisUtterance | null = null;
-  private currentVoiceId: string = 'chatgpt_warm';
+  private currentVoiceId: string = 'zevronat_natural';
   private speechRate: number = 1.0;
   private isAutoPlayEnabled: boolean = false;
   private audioCtx: AudioContext | null = null;
   private listeners: Set<(speaking: boolean, messageId: string | null) => void> = new Set();
   private currentlySpeakingMessageId: string | null = null;
+  private googleApiKey: string | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const savedVoice = localStorage.getItem('flash_selected_voice_id');
+      const savedVoice = localStorage.getItem('zevronat_selected_voice_id');
       if (savedVoice && VOICE_PROFILES.some((v) => v.id === savedVoice)) {
         this.currentVoiceId = savedVoice;
+      } else {
+        this.currentVoiceId = 'zevronat_natural';
       }
-      const savedRate = localStorage.getItem('flash_voice_speed');
+      const savedRate = localStorage.getItem('zevronat_voice_speed');
       if (savedRate) {
         this.speechRate = parseFloat(savedRate) || 1.0;
       }
-      this.isAutoPlayEnabled = localStorage.getItem('flash_voice_autoplay') === 'true';
+      this.isAutoPlayEnabled = localStorage.getItem('zevronat_voice_autoplay') === 'true';
+
+      // Load Google AI Studio API key
+      this.googleApiKey = localStorage.getItem('zevronat_google_ai_studio_key');
 
       // Pre-warm voices
       if ('speechSynthesis' in window) {
@@ -191,7 +286,7 @@ class VoiceAssistantService {
   public setVoiceProfile(id: string): void {
     if (VOICE_PROFILES.some((v) => v.id === id)) {
       this.currentVoiceId = id;
-      localStorage.setItem('flash_selected_voice_id', id);
+      localStorage.setItem('zevronat_selected_voice_id', id);
     }
   }
 
@@ -201,7 +296,7 @@ class VoiceAssistantService {
 
   public setSpeechRate(rate: number): void {
     this.speechRate = Math.max(0.5, Math.min(2.0, rate));
-    localStorage.setItem('flash_voice_speed', this.speechRate.toString());
+    localStorage.setItem('zevronat_voice_speed', this.speechRate.toString());
   }
 
   public isAutoPlay(): boolean {
@@ -210,7 +305,26 @@ class VoiceAssistantService {
 
   public setAutoPlay(enabled: boolean): void {
     this.isAutoPlayEnabled = enabled;
-    localStorage.setItem('flash_voice_autoplay', enabled.toString());
+    localStorage.setItem('zevronat_voice_autoplay', enabled.toString());
+  }
+
+  // Google AI Studio API key management
+  public setGoogleApiKey(key: string): void {
+    this.googleApiKey = key;
+    localStorage.setItem('zevronat_google_ai_studio_key', key);
+  }
+
+  public getGoogleApiKey(): string | null {
+    return this.googleApiKey;
+  }
+
+  public hasGoogleApiKey(): boolean {
+    return !!this.googleApiKey;
+  }
+
+  public clearGoogleApiKey(): void {
+    this.googleApiKey = null;
+    localStorage.removeItem('zevronat_google_ai_studio_key');
   }
 
   public subscribe(listener: (speaking: boolean, messageId: string | null) => void): () => void {
@@ -265,7 +379,7 @@ class VoiceAssistantService {
     messageId?: string,
     overrideVoiceId?: string
   ): Promise<void> {
-    return new Promise((resolve) => {
+    return new Promise(async (resolve) => {
       if (typeof window === 'undefined') {
         resolve();
         return;
@@ -283,6 +397,14 @@ class VoiceAssistantService {
         VOICE_PROFILES.find((v) => v.id === (overrideVoiceId || this.currentVoiceId)) ||
         VOICE_PROFILES[0];
 
+      // Use Google AI Studio Live API if available and configured
+      if (activeVoice.provider === 'google-ai-studio' && this.googleApiKey) {
+        await this.speakWithGoogleLiveAPI(text, activeVoice, messageId);
+        resolve();
+        return;
+      }
+
+      // Fallback to browser SpeechSynthesis
       if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance(text);
         const availableVoices = window.speechSynthesis.getVoices();
@@ -337,6 +459,150 @@ class VoiceAssistantService {
   }
 
   /**
+   * Speak using Google AI Studio Live API (Gemini 2.0 Flash Live)
+   */
+  private async speakWithGoogleLiveAPI(text: string, voice: VoiceProfile, messageId?: string): Promise<void> {
+    if (!this.googleApiKey || !voice.googleVoiceName) {
+      console.warn('Google AI Studio key or voice not configured, falling back to browser TTS');
+      // Fall through to browser TTS
+      return this.speak(text, messageId, 'zevronat_natural');
+    }
+
+    this.notify(true, messageId || 'preview');
+
+    try {
+      // Use the Live API endpoint for streaming TTS
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${voice.googleModel || 'gemini-2.0-flash-live-001'}:streamGenerateContent?alt=sse&key=${encodeURIComponent(this.googleApiKey)}`;
+
+      const requestBody = JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [{ text: `Speak this naturally: ${text}` }]
+        }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: voice.googleVoiceName
+              }
+            }
+          },
+          temperature: 0.7,
+        },
+      });
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => response.statusText);
+        console.warn('Google Live API error:', response.status, errText);
+        throw new Error(`Google Live API error: ${response.status}`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('Stream reader not supported.');
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      // For audio playback, we'll use Web Audio API
+      const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) throw new Error('Web Audio API not supported');
+
+      if (!this.audioCtx) this.audioCtx = new AudioContextClass();
+      if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
+
+      // Collect audio chunks
+      const audioChunks: Float32Array[] = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const dataStr = trimmed.slice(5).trim();
+          if (!dataStr || dataStr === '[DONE]') continue;
+
+          try {
+            const parsed = JSON.parse(dataStr);
+            const parts = parsed?.candidates?.[0]?.content?.parts;
+            if (Array.isArray(parts)) {
+              for (const part of parts) {
+                if (part?.inlineData?.data && part.inlineData.mimeType?.startsWith('audio/')) {
+                  // Decode base64 audio data
+                  const binaryString = atob(part.inlineData.data);
+                  const bytes = new Uint8Array(binaryString.length);
+                  for (let i = 0; i < binaryString.length; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                  }
+                  // Convert to Float32Array (assuming 16-bit PCM)
+                  const floatArray = new Float32Array(bytes.buffer);
+                  audioChunks.push(floatArray);
+                }
+              }
+            }
+          } catch {
+            // ignore partial frame
+          }
+        }
+      }
+
+      // Play collected audio
+      if (audioChunks.length > 0) {
+        await this.playAudioChunks(audioChunks);
+      }
+
+      this.notify(false, null);
+    } catch (error) {
+      console.error('Google Live API TTS error:', error);
+      this.notify(false, null);
+      // Fallback to browser TTS
+      await this.speak(text, messageId, 'zevronat_natural');
+    }
+  }
+
+  /**
+   * Play audio chunks using Web Audio API
+   */
+  private async playAudioChunks(chunks: Float32Array[]): Promise<void> {
+    if (!this.audioCtx) return;
+
+    // Concatenate all chunks
+    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const combined = new Float32Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    // Create audio buffer and play
+    const audioBuffer = this.audioCtx.createBuffer(1, combined.length, 24000); // 24kHz sample rate
+    audioBuffer.getChannelData(0).set(combined);
+
+    const source = this.audioCtx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(this.audioCtx.destination);
+    source.start();
+
+    // Wait for playback to finish
+    await new Promise<void>((resolve) => {
+      source.onended = () => resolve();
+    });
+  }
+
+  /**
    * Web Audio procedural audio feedback fallback
    */
   private playProceduralVoiceTone(profile: VoiceProfile) {
@@ -353,7 +619,7 @@ class VoiceAssistantService {
 
       const baseFreq = profile.gender === 'female' ? 440 : profile.gender === 'male' ? 220 : 330;
       osc.frequency.setValueAtTime(baseFreq * profile.pitch, ctx.currentTime);
-      osc.type = profile.id === 'minimalist_ai' ? 'sawtooth' : 'sine';
+      osc.type = profile.id === 'zevronat_natural' ? 'sine' : 'sine';
 
       gain.gain.setValueAtTime(0.05, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);

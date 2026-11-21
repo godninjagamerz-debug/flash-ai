@@ -1,17 +1,15 @@
 /**
  * Anonymous Session Service
- * Manages anonymous user sessions for accessing Flash AI without login
+ * Manages anonymous user sessions for accessing Zevronat AI without login
  */
 
-const ANON_SESSION_KEY = 'flash_anon_session';
+const ANON_SESSION_KEY = 'zevronat_anon_session';
 const ANON_SESSION_EXPIRY = 24 * 60 * 60 * 1000; // 24 hours
 
 export interface AnonSession {
   id: string;
   createdAt: number;
   expiresAt: number;
-  dailyCreditsUsed: number;
-  lastResetDate: string;
 }
 
 /**
@@ -24,13 +22,6 @@ export function getOrCreateAnonSession(): AnonSession {
       const session: AnonSession = JSON.parse(stored);
       // Check if expired
       if (Date.now() < session.expiresAt) {
-        // Check if we need to reset daily credits
-        const today = new Date().toISOString().split('T')[0];
-        if (session.lastResetDate !== today) {
-          session.dailyCreditsUsed = 0;
-          session.lastResetDate = today;
-          localStorage.setItem(ANON_SESSION_KEY, JSON.stringify(session));
-        }
         return session;
       }
     }
@@ -44,8 +35,6 @@ export function getOrCreateAnonSession(): AnonSession {
     id: `anon_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
     createdAt: now,
     expiresAt: now + ANON_SESSION_EXPIRY,
-    dailyCreditsUsed: 0,
-    lastResetDate: new Date().toISOString().split('T')[0],
   };
 
   try {
@@ -73,39 +62,6 @@ export function getCurrentAnonSession(): AnonSession | null {
     // Continue if localStorage is unavailable
   }
   return null;
-}
-
-/**
- * Track credit usage for anonymous user
- */
-export function trackAnonCredits(creditsUsed: number): void {
-  try {
-    const session = getCurrentAnonSession();
-    if (session) {
-      session.dailyCreditsUsed += creditsUsed;
-      localStorage.setItem(ANON_SESSION_KEY, JSON.stringify(session));
-    }
-  } catch {
-    // Continue if localStorage is unavailable
-  }
-}
-
-/**
- * Get remaining daily credits for anonymous user
- * Default: 5 credits per day for anonymous users
- */
-export function getAnonRemainingCredits(): number {
-  const ANON_DAILY_LIMIT = 5;
-  const session = getCurrentAnonSession();
-  if (!session) return ANON_DAILY_LIMIT;
-  return Math.max(0, ANON_DAILY_LIMIT - session.dailyCreditsUsed);
-}
-
-/**
- * Check if anonymous user has enough credits
- */
-export function hasAnonCredits(required: number = 1): boolean {
-  return getAnonRemainingCredits() >= required;
 }
 
 /**

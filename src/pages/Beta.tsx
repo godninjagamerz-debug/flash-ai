@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
-  FLASH_MODELS, ACCURE_MODELS,
+  ZEVZENITH_MODEL, ALL_MODELS,
 } from '@/types/plans';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -593,12 +593,12 @@ function VersionBadge({ status }: { status: BetaVersion['status'] }) {
 
 // ─── LiveModelsPanel ─────────────────────────────────────────────────────────
 
-const LS_MODELS_KEY = 'ai_beta_live_models';
+const LS_MODELS_KEY = 'zevronat_beta_live_model';
 
 interface LiveModel {
   id: string;
   name: string;
-  family: 'flash' | 'accure';
+  family: 'zevzenith';
   description: string;
   baseCost: number;
   icon: string;
@@ -612,8 +612,8 @@ function loadLiveModels(): LiveModel[] {
     const saved = JSON.parse(localStorage.getItem(LS_MODELS_KEY) || '[]') as LiveModel[];
     if (saved.length) return saved;
   } catch { /* ignore */ }
-  // seed from FLASH_MODELS / ACCURE_MODELS defaults
-  return [...FLASH_MODELS, ...ACCURE_MODELS].map(m => ({
+  // seed from ALL_MODELS (single Zevzenith 1.2 model)
+  return ALL_MODELS.map(m => ({
     ...m, enabled: true, updatedAt: Date.now(),
   }));
 }
@@ -623,7 +623,7 @@ function saveLiveModels(models: LiveModel[]) {
 }
 
 const EMPTY_MODEL: Omit<LiveModel, 'id' | 'updatedAt'> = {
-  name: '', family: 'flash', description: '', baseCost: 2, icon: '⚡', badge: '', enabled: true,
+  name: '', family: 'zevzenith', description: '', baseCost: 0, icon: '🧠', badge: '', enabled: true,
 };
 
 function LiveModelsPanel() {
@@ -673,9 +673,6 @@ function LiveModelsPanel() {
     toast.success('Model removed.');
   };
 
-  const flash = models.filter(m => m.family === 'flash');
-  const accure = models.filter(m => m.family === 'accure');
-
   return (
     <div className="space-y-4">
       <Card>
@@ -697,48 +694,46 @@ function LiveModelsPanel() {
           </div>
         </CardHeader>
         <CardContent className="space-y-6">
-          {[{ label: '⚡ Flash — Fast', list: flash }, { label: '🧠 Accure — Thinking', list: accure }].map(({ label, list }) => (
-            <div key={label}>
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">{label}</p>
-              {list.length === 0 && (
-                <p className="text-xs text-muted-foreground py-3 pl-1">No models in this family.</p>
-              )}
-              <div className="space-y-2">
-                {list.map(m => (
-                  <div key={m.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${m.enabled ? 'border-border bg-card' : 'border-border/40 bg-muted/30 opacity-60'}`}>
-                    <span className="text-xl shrink-0">{m.icon}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm">{m.name}</span>
-                        {m.badge && <Badge className="text-[10px] bg-primary/10 text-primary border-primary/20">{m.badge}</Badge>}
-                        {!m.enabled && <Badge variant="secondary" className="text-[10px]">Disabled</Badge>}
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate">{m.description}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        {m.baseCost} cr/1K · updated {new Date(m.updatedAt).toLocaleTimeString()}
-                      </p>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">🧠 Zevzenith — Best Model Ever</p>
+            {models.length === 0 && (
+              <p className="text-xs text-muted-foreground py-3 pl-1">No models in this family.</p>
+            )}
+            <div className="space-y-2">
+              {models.map(m => (
+                <div key={m.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${m.enabled ? 'border-border bg-card' : 'border-border/40 bg-muted/30 opacity-60'}`}>
+                  <span className="text-xl shrink-0">{m.icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-medium text-sm">{m.name}</span>
+                      {m.badge && <Badge className="text-[10px] bg-primary/10 text-primary border-primary/20">{m.badge}</Badge>}
+                      {!m.enabled && <Badge variant="secondary" className="text-[10px]">Disabled</Badge>}
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => toggleEnabled(m.id)}
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border transition-colors ${
-                          m.enabled
-                            ? 'bg-green-500/10 text-green-600 border-green-500/30 hover:bg-red-500/10 hover:text-red-600 hover:border-red-500/30'
-                            : 'bg-muted text-muted-foreground border-border hover:bg-green-500/10 hover:text-green-600 hover:border-green-500/30'
-                        }`}
-                      >
-                        {m.enabled ? 'On' : 'Off'}
-                      </button>
-                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openEdit(m)}>Edit</Button>
-                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={() => deleteModel(m.id)}>
-                        <XCircle className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
+                    <p className="text-xs text-muted-foreground truncate">{m.description}</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                      {m.baseCost} cr/1K · updated {new Date(m.updatedAt).toLocaleTimeString()}
+                    </p>
                   </div>
-                ))}
-              </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => toggleEnabled(m.id)}
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border transition-colors ${
+                        m.enabled
+                          ? 'bg-green-500/10 text-green-600 border-green-500/30 hover:bg-red-500/10 hover:text-red-600 hover:border-red-500/30'
+                          : 'bg-muted text-muted-foreground border-border hover:bg-green-500/10 hover:text-green-600 hover:border-green-500/30'
+                      }`}
+                    >
+                      {m.enabled ? 'On' : 'Off'}
+                    </button>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openEdit(m)}>Edit</Button>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={() => deleteModel(m.id)}>
+                      <XCircle className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
         </CardContent>
       </Card>
 
@@ -753,28 +748,27 @@ function LiveModelsPanel() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Display Name *</label>
-                <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="F7 Ultra" className="h-9" />
+                <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Zevzenith 1.2" className="h-9" />
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Family</label>
                 <select
                   value={form.family}
-                  onChange={e => setForm(f => ({ ...f, family: e.target.value as 'flash' | 'accure' }))}
+                  onChange={e => setForm(f => ({ ...f, family: e.target.value as 'zevzenith' }))}
                   className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
                 >
-                  <option value="flash">Flash</option>
-                  <option value="accure">Accure</option>
+                  <option value="zevzenith">Zevzenith</option>
                 </select>
               </div>
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold">Description</label>
-              <Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Short description" className="h-9" />
+              <Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Our best model ever - optimized for speed, accuracy, and reasoning" className="h-9" />
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Icon (emoji)</label>
-                <Input value={form.icon} onChange={e => setForm(f => ({ ...f, icon: e.target.value }))} placeholder="⚡" className="h-9" maxLength={4} />
+                <Input value={form.icon} onChange={e => setForm(f => ({ ...f, icon: e.target.value }))} placeholder="🧠" className="h-9" maxLength={4} />
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Badge label</label>
@@ -782,7 +776,7 @@ function LiveModelsPanel() {
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Cost (cr/1K)</label>
-                <Input type="number" min={1} value={form.baseCost} onChange={e => setForm(f => ({ ...f, baseCost: Number(e.target.value) }))} className="h-9" />
+                <Input type="number" min={0} value={form.baseCost} onChange={e => setForm(f => ({ ...f, baseCost: Number(e.target.value) }))} className="h-9" />
               </div>
             </div>
             <label className="flex items-center gap-2 cursor-pointer pt-1">

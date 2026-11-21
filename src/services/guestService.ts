@@ -1,7 +1,7 @@
-const GUEST_FLAG_KEY = 'flash_is_guest';
-const GUEST_CREDITS_KEY = 'flash_guest_credits';
-const GUEST_CONVERSATIONS_KEY = 'flash_guest_conversations';
-const DEFAULT_GUEST_CREDITS = 5000;
+const GUEST_FLAG_KEY = 'zevronat_is_guest';
+const GUEST_CREDITS_KEY = 'zevronat_guest_credits';
+const GUEST_CONVERSATIONS_KEY = 'zevronat_guest_conversations';
+const DEFAULT_GUEST_CREDITS = 999999999;
 
 export interface GuestSession {
   isGuest: boolean;
@@ -21,7 +21,7 @@ export const guestService = {
       localStorage.setItem(GUEST_CREDITS_KEY, DEFAULT_GUEST_CREDITS.toString());
     }
     // Broadcast change so UI components update instantly
-    window.dispatchEvent(new Event('flash_guest_state_changed'));
+    window.dispatchEvent(new Event('zevronat_guest_state_changed'));
   },
 
   // Exit guest mode (e.g. upon real login)
@@ -29,7 +29,7 @@ export const guestService = {
     localStorage.removeItem(GUEST_FLAG_KEY);
     localStorage.removeItem(GUEST_CREDITS_KEY);
     localStorage.removeItem(GUEST_CONVERSATIONS_KEY);
-    window.dispatchEvent(new Event('flash_guest_state_changed'));
+    window.dispatchEvent(new Event('zevronat_guest_state_changed'));
   },
 
   // Get current remaining credits
@@ -38,15 +38,9 @@ export const guestService = {
     return val !== null ? parseInt(val, 10) : DEFAULT_GUEST_CREDITS;
   },
 
-  // Deduct credits in real-time
+  // Deduct credits in real-time (always returns true since unlimited)
   deductCredits(amount: number = 10): boolean {
-    const current = this.getCredits();
-    if (current < amount) return false;
-
-    const remaining = Math.max(0, current - amount);
-    localStorage.setItem(GUEST_CREDITS_KEY, remaining.toString());
-    window.dispatchEvent(new CustomEvent('flash_credits_updated', { detail: remaining }));
-    return true;
+    return true; // Unlimited credits
   },
 
   // Guest Chat Storage
@@ -68,6 +62,6 @@ export const guestService = {
       list.unshift(session);
     }
     localStorage.setItem(GUEST_CONVERSATIONS_KEY, JSON.stringify(list));
-    window.dispatchEvent(new Event('flash_guest_chat_updated'));
+    window.dispatchEvent(new Event('zevronat_guest_chat_updated'));
   }
 };

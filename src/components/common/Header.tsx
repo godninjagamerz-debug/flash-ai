@@ -18,11 +18,11 @@ const Header: React.FC = () => {
               <img
                 className="h-10 w-10 rounded-lg object-cover shadow-lg"
                 src={LOGO_URL}
-                alt="Flash AI Logo"
+                alt="Zevronat AI Logo"
                 crossOrigin="anonymous"
               />
               <span className="text-xl font-bold bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">
-                Flash AI
+                Zevronat AI
               </span>
             </Link>
           </div>

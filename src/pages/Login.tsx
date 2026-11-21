@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/db/supabase';
 import { toast } from 'sonner';
-import { FlashLogo } from '@/components/common/FlashLogo';
+import { ZevronatLogo } from '@/components/common/ZevronatLogo';
 import { guestService } from '@/services/guestService';
 
 export default function Login() {
@@ -53,7 +53,7 @@ export default function Login() {
 
   const handleGuestEntry = () => {
     guestService.enterGuestMode();
-    toast.info('Entered Guest Mode (5,000 Credits loaded)');
+    toast.info('Entered Guest Mode — Unlimited Free Credits');
     navigate(from, { replace: true });
   };
 
@@ -62,15 +62,15 @@ export default function Login() {
       <Card className="w-full max-w-md shadow-lg border border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
         <CardHeader className="text-center space-y-2 pb-4">
           <div className="flex justify-center mb-2">
-            <FlashLogo className="w-12 h-12" />
+            <ZevronatLogo className="w-12 h-12" />
           </div>
-          <CardTitle className="text-2xl font-bold tracking-tight">
-            {isSignUp ? 'Create your account' : 'Welcome to Flash AI'}
+          <CardTitle className="text-2xl font-bold tracking-tight bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 bg-clip-text text-transparent">
+            {isSignUp ? 'Create your account' : 'Welcome to Zevronat AI'}
           </CardTitle>
           <CardDescription>
             {isSignUp
               ? 'Enter your credentials to get started'
-              : 'Sign in to access your models, credits, and workspaces'}
+              : 'Sign in to access unlimited free AI'}
           </CardDescription>
         </CardHeader>
 
@@ -80,10 +80,10 @@ export default function Login() {
             type="button"
             variant="outline"
             onClick={handleGuestEntry}
-            className="w-full py-5 border-dashed border-primary/50 text-primary hover:bg-primary/5 flex items-center justify-center gap-2"
+            className="w-full py-5 border-dashed border-indigo-500/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 flex items-center justify-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
-            Continue as Guest (5,000 Free Credits)
+            Continue as Guest (Unlimited Free)
           </Button>
 
           <div className="relative my-2">
@@ -120,7 +120,7 @@ export default function Login() {
               />
             </div>
 
-            <Button type="submit" disabled={loading} className="w-full mt-2">
+            <Button type="submit" disabled={loading} className="w-full mt-2 bg-indigo-600 hover:bg-indigo-700">
               {loading ? (
                 <RotateCcw className="w-4 h-4 animate-spin mr-2" />
               ) : (
@@ -134,7 +134,7 @@ export default function Login() {
             <button
               type="button"
               onClick={() => setIsSignUp(!isSignUp)}
-              className="text-xs text-primary hover:underline"
+              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
             >
               {isSignUp
                 ? 'Already have an account? Sign in'

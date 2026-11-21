@@ -17,7 +17,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 function getGuestProfile(): Profile | null {
   try {
-    const guestRaw = localStorage.getItem('flash_guest_user');
+    const guestRaw = localStorage.getItem('zevronat_guest_user');
     return guestRaw ? JSON.parse(guestRaw) as Profile : null;
   } catch {
     return null;
@@ -26,7 +26,7 @@ function getGuestProfile(): Profile | null {
 
 function storeGuestProfile(profile: Profile): void {
   try {
-    localStorage.setItem('flash_guest_user', JSON.stringify(profile));
+    localStorage.setItem('zevronat_guest_user', JSON.stringify(profile));
   } catch {
     // Guest mode remains usable for this session without persistent storage.
   }
@@ -34,7 +34,7 @@ function storeGuestProfile(profile: Profile): void {
 
 function removeGuestProfile(): void {
   try {
-    localStorage.removeItem('flash_guest_user');
+    localStorage.removeItem('zevronat_guest_user');
   } catch {
     // Ignore unavailable storage.
   }
@@ -66,17 +66,17 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       id: guestId,
       username: 'Guest User',
       full_name: 'Guest User',
-      email: 'guest@flash.ai',
+      email: 'guest@zevronat.ai',
       plan: 'free',
       role: 'user',
       avatar_url: null,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
-      upload_limit_mb: 50,
-      api_enabled: false,
+      upload_limit_mb: 10240,
+      api_enabled: true,
       country_code: 'US',
       currency_code: 'USD',
-      credits: 100,
+      credits: 999999999,
       plan_billing_cycle: 'monthly',
       plan_expires_at: null,
       total_messages_sent: 0,
@@ -120,8 +120,8 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
   const signOut = async () => {
     removeGuestProfile();
     try {
-      localStorage.removeItem('flash_anon_session');
-      sessionStorage.removeItem('flash_daily_used');
+      localStorage.removeItem('zevronat_anon_session');
+      sessionStorage.removeItem('zevronat_daily_used');
     } catch {}
     await client.auth.signOut().catch(() => {});
     setUser(null);

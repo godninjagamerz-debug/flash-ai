@@ -46,7 +46,7 @@ function formatTime(ts?: number) {
 
 export function MessageBubble({
   role, content, images, media, isStreaming = false, activityLabel,
-  modelName = 'Flash AI', onRegenerate, onEdit, timestamp, messageId,
+  modelName = 'Zevzenith 1.2', onRegenerate, onEdit, timestamp, messageId,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
   const [liked, setLiked] = useState<boolean | null>(null);
@@ -204,12 +204,12 @@ export function MessageBubble({
       <div className={cn(
         'flex-shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-xl flex items-center justify-center shadow-lg ring-2 ring-offset-1 ring-offset-background',
         isUser
-          ? 'bg-gradient-to-br from-user-message to-user-message/80 ring-user-message/30'
-          : 'bg-gradient-to-br from-primary to-primary/80 ring-primary/30'
+          ? 'bg-gradient-to-br from-indigo-500 to-indigo-500/80 ring-indigo-500/30'
+          : 'bg-gradient-to-br from-indigo-600 via-purple-600 to-blue-700 ring-indigo-500/30'
       )}>
         {isUser
-          ? <User className="w-4 h-4 text-user-message-foreground" />
-          : <Sparkles className="w-4 h-4 text-primary-foreground" />
+          ? <User className="w-4 h-4 text-white" />
+          : <Sparkles className="w-4 h-4 text-white" />
         }
       </div>
 
@@ -220,13 +220,13 @@ export function MessageBubble({
       )}>
         {/* Name + time row */}
         <div className={cn('flex items-center gap-2 px-1', isUser ? 'flex-row-reverse' : 'flex-row')}>
-          <span className={cn('text-xs font-semibold tracking-wide', isUser ? 'text-user-message' : 'text-primary')}>
+          <span className={cn('text-xs font-semibold tracking-wide', isUser ? 'text-indigo-600 dark:text-indigo-400' : 'text-indigo-600 dark:text-indigo-400')}>
             {isUser ? 'You' : modelName}
           </span>
           {timestamp && <span className="text-[10px] text-muted-foreground">{formatTime(timestamp)}</span>}
           {!isUser && isStreaming && (
-            <span role="status" aria-live="polite" className="flex items-center gap-1.5 text-[11px] text-primary">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+            <span role="status" aria-live="polite" className="flex items-center gap-1.5 text-[11px] text-indigo-600 dark:text-indigo-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
               {activityLabel || 'Thinking'}…
             </span>
           )}
@@ -234,17 +234,17 @@ export function MessageBubble({
 
         {/* Thinking section */}
         {!isUser && thinking && (
-          <div className="w-full mb-1 rounded-xl border border-primary/20 bg-primary/5 overflow-hidden">
+          <div className="w-full mb-1 rounded-xl border border-indigo-500/20 bg-indigo-500/5 overflow-hidden">
             <button
               onClick={() => setThinkExpanded(v => !v)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Reasoning process</span>
               {thinkExpanded ? <ChevronUp className="w-3.5 h-3.5 ml-auto" /> : <ChevronDown className="w-3.5 h-3.5 ml-auto" />}
             </button>
             {thinkExpanded && (
-              <div className="px-4 pb-3 text-xs text-muted-foreground leading-6 border-t border-primary/10 pt-2 font-mono whitespace-pre-wrap break-words">
+              <div className="px-4 pb-3 text-xs text-muted-foreground leading-6 border-t border-indigo-500/10 pt-2 font-mono whitespace-pre-wrap break-words">
                 {thinking}
               </div>
             )}
@@ -288,7 +288,7 @@ export function MessageBubble({
             </div>
           ) : (
             <div className="group/bubble relative">
-              <div className="rounded-2xl rounded-tr-sm px-4 py-3 bg-gradient-to-br from-user-message to-user-message/90 text-user-message-foreground shadow-md text-[14px] leading-7 whitespace-pre-wrap break-words max-w-full">
+              <div className="rounded-2xl rounded-tr-sm px-4 py-3 bg-gradient-to-br from-indigo-500 to-indigo-500/90 text-white shadow-md text-[14px] leading-7 whitespace-pre-wrap break-words max-w-full">
                 {response || displayContent}
               </div>
               {/* User edit + retry controls */}
@@ -309,9 +309,9 @@ export function MessageBubble({
             </div>
           )
         ) : (
-          /* AI message with smooth progressive card */
+          /* AI message with smooth progressive card - Perplexity style */
           <div className={cn(
-            'w-full rounded-2xl rounded-tl-sm px-5 py-4 bg-card border border-border/60 shadow-sm text-[14px] transition-all duration-300',
+            'w-full rounded-2xl rounded-tl-sm px-5 py-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm text-[14px] transition-all duration-300',
             'prose-sm prose-headings:font-semibold prose-headings:text-foreground',
             isSpeakingThis && 'ring-2 ring-emerald-500/40 border-emerald-500/30 bg-emerald-500/[0.03] shadow-md'
           )}>
@@ -335,8 +335,8 @@ export function MessageBubble({
             <span
               aria-hidden
               className={cn(
-                'inline-block w-1.5 h-4 bg-primary/90 rounded-sm ml-1 align-middle transition-all',
-                isStreaming ? 'animate-pulse shadow-[0_0_8px_rgba(var(--primary),0.6)]' : 'hidden'
+                'inline-block w-1.5 h-4 bg-indigo-500/90 rounded-sm ml-1 align-middle transition-all',
+                isStreaming ? 'animate-pulse shadow-[0_0_8px_rgba(99,102,241,0.6)]' : 'hidden'
               )}
             />
           </div>
@@ -384,7 +384,7 @@ export function MessageBubble({
               </Button>
             )}
             <Button variant="ghost" size="sm" onClick={() => setLiked(true)}
-              className={cn('h-7 w-7 p-0 rounded-lg', liked === true ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}>
+              className={cn('h-7 w-7 p-0 rounded-lg', liked === true ? 'text-indigo-500' : 'text-muted-foreground hover:text-foreground')}>
               <ThumbsUp className="w-3.5 h-3.5" />
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setLiked(false)}
@@ -401,4 +401,3 @@ export function MessageBubble({
     </div>
   );
 }
-

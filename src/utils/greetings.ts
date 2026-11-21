@@ -27,7 +27,7 @@ export const HERO_GREETINGS: ((name: string) => string)[] = [
   (n) => `Welcome, ${n}! Your AI studio is warmed up.`,
   (n) => `Hey ${n}, let's debug, design, or deploy.`,
   (n) => `Good vibes and fast tokens for you today, ${n}!`,
-  (n) => `How can Flash AI power your day, ${n}?`,
+  (n) => `How can Zevronat AI power your day, ${n}?`,
   (n) => `Hi ${n}! Ready to generate ready-to-open artifacts?`,
   (n) => `Let's dive right in, ${n}.`,
   (n) => `Got a tough question, ${n}? Bring it on.`,
