@@ -47,17 +47,13 @@ function emptyBundle(query: string): ResearchBundle {
 }
 
 function greetingAnswer(): string {
-  return [
-    'Hello! I’m **Zevronat AI**, running entirely in your browser.',
-    '',
-    'Ask me anything — a question, a research topic, a coding task, or a creative brief. Zevzenith 1.1 combines browser-based tools and response workflows:',
-    '',
-    '- 🔎 Optional web research gathers sources and live data',
-    '- 🧮 Deterministic tools handle supported calculations and conversions',
-    '- 📝 Heuristics and templates compose the response',
-    '',
-    'You can also try the **Web Builder** to generate a complete website from one sentence.',
-  ].join('\n');
+  const greetings = [
+    "Hey! I'm Zevronat AI — running 100% in your browser. What can I help you build today?",
+    "Hi there! Zevzenith 1.1 ready. Code, guides, analysis, creative — just say the word.",
+    "Hello! Zero API keys, full capability. What's on your mind?",
+    "Hey! Zevronat AI at your service. Need a prompt engineered, a system designed, or just a chat?",
+  ];
+  return greetings[Math.floor(Math.random() * greetings.length)];
 }
 
 function identityAnswer(): string {
