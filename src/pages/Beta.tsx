@@ -598,7 +598,7 @@ const LS_MODELS_KEY = 'zevronat_beta_live_model';
 interface LiveModel {
   id: string;
   name: string;
-  family: 'zevzenith';
+  family: string;
   description: string;
   baseCost: number;
   icon: string;
@@ -612,7 +612,7 @@ function loadLiveModels(): LiveModel[] {
     const saved = JSON.parse(localStorage.getItem(LS_MODELS_KEY) || '[]') as LiveModel[];
     if (saved.length) return saved;
   } catch { /* ignore */ }
-  // seed from ALL_MODELS (single Zevzenith 1.2 model)
+  // seed from ALL_MODELS (single Zevzenith 1.1 model)
   return ALL_MODELS.map(m => ({
     ...m, enabled: true, updatedAt: Date.now(),
   }));
@@ -748,7 +748,7 @@ function LiveModelsPanel() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Display Name *</label>
-                <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Zevzenith 1.2" className="h-9" />
+                <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Zevzenith 1.1" className="h-9" />
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Family</label>
@@ -763,7 +763,7 @@ function LiveModelsPanel() {
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold">Description</label>
-              <Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Our best model ever - optimized for speed, accuracy, and reasoning" className="h-9" />
+              <Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Browser-based assistant with deterministic tools and optional web research" className="h-9" />
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1">

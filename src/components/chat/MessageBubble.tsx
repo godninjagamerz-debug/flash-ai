@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm';
 import {
   User, Copy, Check, Sparkles, ThumbsUp, ThumbsDown,
   RotateCcw, Share2, ChevronDown, ChevronUp, Pencil, X,
-  Volume2, AudioLines,
+  AudioLines,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,7 +13,6 @@ import type { ImageAttachment, MediaContent } from '@/types/chat';
 import { MediaDisplay } from './MediaDisplay';
 import { CodeBlock } from './CodeBlock';
 import { ArtifactCard } from './ArtifactCard';
-import { voiceAssistantService } from '@/services/voiceAssistantService';
 import type { Components } from 'react-markdown';
 
 interface MessageBubbleProps {
@@ -46,14 +45,13 @@ function formatTime(ts?: number) {
 
 export function MessageBubble({
   role, content, images, media, isStreaming = false, activityLabel,
-  modelName = 'Zevzenith 1.2', onRegenerate, onEdit, timestamp, messageId,
+  modelName = 'Zevzenith 1.1', onRegenerate, onEdit, timestamp, messageId,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
   const [liked, setLiked] = useState<boolean | null>(null);
   const [thinkExpanded, setThinkExpanded] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState('');
-  const [isSpeakingThis, setIsSpeakingThis] = useState(false);
 
   // Auto-generate stable message key
   const stableMsgIdRef = useRef(messageId || `msg_${timestamp || Date.now()}`);
@@ -63,14 +61,6 @@ export function MessageBubble({
   const [displayContent, setDisplayContent] = useState(content);
   const isUser = role === 'user';
   const { thinking, response } = parseThinking(displayContent);
-
-  // Listen to voice assistant status
-  useEffect(() => {
-    const unsub = voiceAssistantService.subscribe((speaking, id) => {
-      setIsSpeakingThis(speaking && id === stableMsgIdRef.current);
-    });
-    return () => unsub();
-  }, []);
 
   // Smooth streaming delivery: batch DOM updates and fluid char interpolation
   const rafRef = useRef<number | null>(null);
@@ -88,18 +78,6 @@ export function MessageBubble({
     }
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [content, isStreaming]);
-
-  const handleVoiceToggle = useCallback(async () => {
-    if (isSpeakingThis) {
-      voiceAssistantService.stop();
-      setIsSpeakingThis(false);
-      return;
-    }
-    const textToSpeak = response || displayContent;
-    if (!textToSpeak) return;
-    setIsSpeakingThis(true);
-    await voiceAssistantService.speak(textToSpeak, stableMsgIdRef.current);
-  }, [isSpeakingThis, response, displayContent]);
 
   const handleCopy = useCallback(async () => {
     await navigator.clipboard.writeText(response || displayContent);
@@ -311,9 +289,9 @@ export function MessageBubble({
         ) : (
           /* AI message with smooth progressive card - Perplexity style */
           <div className={cn(
-            'w-full rounded-2xl rounded-tl-sm px-5 py-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm text-[14px] transition-all duration-300',
+            'w-full rounded-2xl rounded-tl-sm px-5 py-4 bg-card border-border shadow-sm text-[14px] transition-all duration-300 text-foreground',
             'prose-sm prose-headings:font-semibold prose-headings:text-foreground',
-            isSpeakingThis && 'ring-2 ring-emerald-500/40 border-emerald-500/30 bg-emerald-500/[0.03] shadow-md'
+            false && 'ring-2 ring-emerald-500/40 border-emerald-500/30 bg-emerald-500/[0.03] shadow-md'
           )}>
             {media && (
               <div className="mb-4">
@@ -342,35 +320,9 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* AI action bar — with Voice Readout */}
+        {/* AI action bar */}
         {!isUser && !isStreaming && (response || displayContent) && (
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity px-1 flex-wrap">
-            {/* Voice Readout Button */}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleVoiceToggle}
-              className={cn(
-                'h-7 px-2.5 text-xs rounded-lg gap-1.5 transition-all',
-                isSpeakingThis
-                  ? 'text-emerald-400 bg-emerald-500/15 font-semibold ring-1 ring-emerald-500/30'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              )}
-              title={isSpeakingThis ? 'Stop speaking' : 'Read aloud with AI Voice'}
-            >
-              {isSpeakingThis ? (
-                <>
-                  <AudioLines className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                  <span className="text-emerald-400">Stop Voice</span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Read Aloud</span>
-                </>
-              )}
-            </Button>
-
             <Button variant="ghost" size="sm" onClick={handleCopy}
               className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground rounded-lg">
               {copied

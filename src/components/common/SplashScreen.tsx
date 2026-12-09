@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Zap, Sparkles } from 'lucide-react';
 
 interface SplashScreenProps {
   onComplete: () => void;
+  ready?: boolean; // When true, start the exit animation
+  progress?: number; // External progress (0-100)
+  message?: string; // External message to display
 }
 
 const loadingMessages = [
-  'Initializing Zevzenith 1.2...',
+  'Initializing Zevzenith 1.1...',
   'Loading neural networks...',
   'Calibrating language models...',
   'Establishing secure connection...',
@@ -26,47 +29,75 @@ const loadingMessages = [
   'Getting everything ready...',
 ];
 
-export function SplashScreen({ onComplete }: SplashScreenProps) {
+export function SplashScreen({ onComplete, ready = false, progress: externalProgress, message: externalMessage }: SplashScreenProps) {
   const [progress, setProgress] = useState(0);
   const [messageIndex, setMessageIndex] = useState(0);
   const [isExiting, setIsExiting] = useState(false);
+  const [showContent, setShowContent] = useState(false);
+  const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const messageIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const exitTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Determine if we're using external progress or internal animation
+  const useExternalProgress = externalProgress !== undefined;
+
+  // Start progress animation immediately (only if not using external progress)
   useEffect(() => {
-    // Progress animation (0 to 100 in 2 seconds)
-    const progressInterval = setInterval(() => {
+    if (useExternalProgress) return;
+
+    setShowContent(true);
+    // Progress animation (0 to 100)
+    progressIntervalRef.current = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
-          clearInterval(progressInterval);
+          if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
           return 100;
         }
         return prev + 1;
       });
-    }, 20); // 20ms * 100 = 2 seconds
+    }, 20); // ~2 seconds to reach 100
 
-    // Message rotation (change every 0.2 seconds)
-    const messageInterval = setInterval(() => {
+    // Message rotation
+    messageIntervalRef.current = setInterval(() => {
       setMessageIndex((prev) => (prev + 1) % loadingMessages.length);
     }, 200);
 
-    // Complete loading after 2 seconds
-    const completeTimeout = setTimeout(() => {
-      setIsExiting(true);
-      setTimeout(() => {
-        onComplete();
-      }, 500); // Wait for exit animation
-    }, 2000);
-
     return () => {
-      clearInterval(progressInterval);
-      clearInterval(messageInterval);
-      clearTimeout(completeTimeout);
+      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+      if (messageIntervalRef.current) clearInterval(messageIntervalRef.current);
+      if (exitTimeoutRef.current) clearTimeout(exitTimeoutRef.current);
     };
-  }, [onComplete]);
+  }, [useExternalProgress]);
+
+  // Sync with external progress
+  useEffect(() => {
+    if (useExternalProgress && externalProgress !== undefined) {
+      setProgress(externalProgress);
+    }
+  }, [externalProgress, useExternalProgress]);
+
+  const displayProgress = useExternalProgress ? (externalProgress ?? progress) : progress;
+  const displayProgressInt = Math.floor(displayProgress);
+  const displayMessage = externalMessage || loadingMessages[messageIndex];
+
+  // When ready prop becomes true, start exit animation
+  // Use displayProgress (which accounts for external progress) for the check
+  const currentProgressRef = useRef(displayProgress);
+  currentProgressRef.current = displayProgress;
+
+  useEffect(() => {
+    if (ready && !isExiting && currentProgressRef.current >= 100) {
+      setIsExiting(true);
+      exitTimeoutRef.current = setTimeout(() => {
+        onComplete();
+      }, 500);
+    }
+  }, [ready, isExiting, onComplete]);
 
   return (
     <div
       className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity duration-700 ${
-        isExiting ? 'opacity-0' : 'opacity-100'
+        isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       } bg-gradient-to-br from-white via-gray-50 to-white dark:from-gray-900 dark:via-gray-950 dark:to-gray-900`}
     >
       {/* Animated background particles */}
@@ -107,7 +138,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
             Zevronat AI
           </h1>
           <p className="text-lg font-medium animate-fade-in-delay text-muted-foreground">
-            Powered by Zevzenith 1.2 — Our Best Model Ever
+            Powered by Zevzenith 1.1
           </p>
         </div>
 
@@ -120,7 +151,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           <div className="relative h-2 rounded-full overflow-hidden backdrop-blur-sm bg-muted/30">
             <div
               className="absolute inset-y-0 left-0 rounded-full transition-all duration-300 ease-out shadow-lg bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-600 shadow-indigo-500/50"
-              style={{ width: `${progress}%` }}
+              style={{ width: `${displayProgressInt}%` }}
             >
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-shimmer" />
             </div>
@@ -129,10 +160,10 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           {/* Progress percentage */}
           <div className="flex items-center justify-between mt-3">
             <span className="text-sm font-mono text-muted-foreground">
-              {progress}%
+              {displayProgressInt}%
             </span>
             <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
-              {progress === 100 ? 'Complete!' : 'Loading...'}
+              {displayProgressInt === 100 ? 'Complete!' : 'Loading...'}
             </span>
           </div>
         </div>
@@ -144,7 +175,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           }`}
         >
           <p className="text-sm font-medium animate-fade-in-out text-center px-4 text-muted-foreground">
-            {loadingMessages[messageIndex]}
+            {displayMessage}
           </p>
         </div>
 

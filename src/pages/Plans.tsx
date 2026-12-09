@@ -9,7 +9,7 @@ import { useAuth } from '@/components/auth/AuthProvider';
 import { cn } from '@/lib/utils';
 
 const FEATURES = [
-  { icon: Sparkles, color: 'text-indigo-500 bg-indigo-500/10', title: 'Zevzenith 1.2', desc: 'Our best model ever — optimized for speed, accuracy, and reasoning' },
+  { icon: Sparkles, color: 'text-indigo-500 bg-indigo-500/10', title: 'Zevzenith 1.1', desc: 'A browser-based assistant with deterministic tools and optional web research' },
   { icon: Zap, color: 'text-green-500 bg-green-500/10', title: 'Unlimited Messages', desc: 'No daily limits, no monthly caps — chat as much as you want' },
   { icon: Crown, color: 'text-purple-500 bg-purple-500/10', title: 'Free Forever', desc: 'No payment required, no credit card, no subscription' },
   { icon: Shield, color: 'text-blue-500 bg-blue-500/10', title: 'Secure & Private', desc: 'Your conversations are encrypted and never shared with third parties' },
@@ -20,15 +20,15 @@ const FEATURES = [
 const FAQS = [
   {
     question: 'What is Zevronat AI?',
-    answer: 'Zevronat AI is a free AI assistant powered by Zevzenith 1.2 — our best model ever. It supports chat, image generation, code artifacts, voice mode, and learning cache for instant repeated responses.',
+    answer: 'Zevronat AI is a free browser-based assistant powered by Zevzenith 1.1. It supports chat, image generation, code artifacts, voice mode, and a local learning cache.',
   },
   {
     question: 'Is it really free?',
     answer: 'Yes, completely free. No payment, no credits, no limits. Zevronat AI is free forever with unlimited usage.',
   },
   {
-    question: 'What is Zevzenith 1.2?',
-    answer: 'Zevzenith 1.2 is our flagship model, optimized for speed, accuracy, and reasoning. It powers all Zevronat AI responses.',
+    question: 'What is Zevzenith 1.1?',
+    answer: 'Zevzenith 1.1 is Zevronat AI’s browser-based response pipeline. It uses deterministic tools, heuristics, templates, and optional web research; it is not a trained large language model.',
   },
   {
     question: 'How does the Learning Cache work?',
@@ -138,7 +138,7 @@ export default function Plans() {
           <h3 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white mb-8 text-center text-balance">Why Choose Zevronat AI?</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
             {[
-              { icon: Zap, color: 'text-indigo-500 bg-indigo-500/10', title: 'Lightning Fast', desc: 'Instant responses with no artificial delays. Powered by Zevzenith 1.2.' },
+              { icon: Zap, color: 'text-indigo-500 bg-indigo-500/10', title: 'Browser Based', desc: 'Zevzenith 1.1 runs its response pipeline in your browser.' },
               { icon: Shield, color: 'text-green-500 bg-green-500/10', title: 'Secure & Private', desc: 'Your conversations are encrypted and never shared with third parties.' },
               { icon: Rocket, color: 'text-purple-500 bg-purple-500/10', title: 'Always Improving', desc: 'Regular updates with new features and quality improvements.' },
             ].map(item => (
@@ -169,7 +169,7 @@ export default function Plans() {
                 { feature: 'Messages', value: 'Unlimited', check: true },
                 { feature: 'Monthly price', value: 'Free', check: true },
                 { feature: 'Upload limit', value: '10 GB', check: true },
-                { feature: 'Zevzenith 1.2 model', value: '✓', check: true },
+                { feature: 'Zevzenith 1.1 assistant', value: '✓', check: true },
                 { feature: 'Image generation', value: '✓', check: true },
                 { feature: 'Code artifacts', value: '✓', check: true },
                 { feature: 'Voice mode (browser)', value: '✓', check: true },

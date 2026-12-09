@@ -23,6 +23,10 @@ export interface Profile {
   is_disabled?: boolean;
   disabled_reason?: string | null;
   disabled_at?: string | null;
+  // OTP Signup fields
+  name?: string | null;
+  date_of_birth?: string | null;
+  email_confirmed?: boolean;
 }
 
 export interface Conversation {

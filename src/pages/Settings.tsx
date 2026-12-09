@@ -22,12 +22,13 @@ import {
   FileText,
   Mic,
   Layers,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { useAuth } from '@/components/auth/AuthProvider';
-import { sessionsApi, authApi, adminApi } from '@/db/api';
+import { sessionsApi, authApi } from '@/db/api';
 import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
@@ -35,29 +36,22 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { DeleteAccountDialog } from '@/components/settings/DeleteAccountDialog';
 import { learningCacheService } from '@/services/learningCacheService';
-import { voiceAssistantService } from '@/services/voiceAssistantService';
+import { voiceAssistantService, VOICE_PROFILES } from '@/services/voiceAssistantService';
 import { Separator } from '@/components/ui/separator';
 
 interface SessionData {
   id: string;
-  user_id: string;
-  ip_address: string | null;
-  user_agent: string | null;
-  device_name: string | null;
-  last_active: string;
-  created_at: string;
-  username?: string | null;
-  email?: string | null;
+  current?: boolean;
+  ip_address?: string | null;
+  user_agent?: string | null;
+  last_active?: string;
 }
 
 export default function Settings() {
   const [sessions, setSessions] = useState<SessionData[]>([]);
-  const [allSessions, setAllSessions] = useState<SessionData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
@@ -67,11 +61,6 @@ export default function Settings() {
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isExportingCache, setIsExportingCache] = useState(false);
   const [showCacheModal, setShowCacheModal] = useState(false);
-
-  // Google AI Studio API Key
-  const [googleApiKey, setGoogleApiKey] = useState('');
-  const [showGoogleKey, setShowGoogleKey] = useState(false);
-  const [isSavingGoogleKey, setIsSavingGoogleKey] = useState(false);
 
   const { profile } = useAuth();
   const navigate = useNavigate();
@@ -85,19 +74,12 @@ export default function Settings() {
 
     loadSessions();
     loadCacheStats();
-    loadGoogleApiKey();
   }, [profile, navigate]);
 
   const loadSessions = async () => {
     setIsLoading(true);
     const mySessions = await sessionsApi.getMySessions();
     setSessions(mySessions);
-
-    if (profile?.role === 'admin') {
-      const all = await adminApi.getAllSessions();
-      setAllSessions(all);
-    }
-
     setIsLoading(false);
   };
 
@@ -113,13 +95,6 @@ export default function Settings() {
     } catch (err) {
       console.warn('Failed to load cache stats:', err);
     }
-  };
-
-  const loadGoogleApiKey = () => {
-    try {
-      const key = localStorage.getItem('zevronat_google_ai_studio_key');
-      if (key) setGoogleApiKey(key);
-    } catch {}
   };
 
   const getDeviceIcon = (userAgent: string | null) => {
@@ -168,23 +143,6 @@ export default function Settings() {
     return `${days}d ago`;
   };
 
-  const handleSignOutSession = async (sessionId: string) => {
-    const success = await sessionsApi.signOutSession(sessionId);
-    if (success) {
-      toast({
-        title: '✅ Session Signed Out',
-        description: 'The device has been signed out successfully.',
-      });
-      loadSessions();
-    } else {
-      toast({
-        title: 'Sign Out Failed',
-        description: 'Failed to sign out the session.',
-        variant: 'destructive',
-      });
-    }
-  };
-
   const handleSignOutAllOther = async () => {
     if (!confirm('Sign out all other devices? You will remain signed in on this device.')) return;
 
@@ -214,7 +172,7 @@ export default function Settings() {
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (newPassword !== confirmPassword) {
@@ -236,26 +194,31 @@ export default function Settings() {
     }
 
     setIsChangingPassword(true);
-
-    const result = await authApi.changePassword(currentPassword, newPassword);
-
-    if (result.success) {
-      toast({
-        title: '✅ Password Changed',
-        description: 'Your password has been updated successfully.',
-      });
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } else {
+    try {
+      const success = await authApi.updatePassword(newPassword);
+      if (success) {
+        toast({
+          title: '✅ Password Changed',
+          description: 'Your password has been updated successfully.',
+        });
+        setNewPassword('');
+        setConfirmPassword('');
+      } else {
+        toast({
+          title: 'Password Change Failed',
+          description: 'Failed to update your password.',
+          variant: 'destructive',
+        });
+      }
+    } catch (error) {
       toast({
         title: 'Password Change Failed',
-        description: result.error || 'Failed to change password.',
+        description: error instanceof Error ? error.message : String(error),
         variant: 'destructive',
       });
+    } finally {
+      setIsChangingPassword(false);
     }
-
-    setIsChangingPassword(false);
   };
 
   // Cache management functions
@@ -306,35 +269,9 @@ export default function Settings() {
     e.target.value = '';
   };
 
-  const handleSaveGoogleKey = async () => {
-    if (!googleApiKey.trim()) {
-      toast({ title: 'Enter API Key', description: 'Please enter a valid Google AI Studio API key.', variant: 'destructive' });
-      return;
-    }
-    setIsSavingGoogleKey(true);
-    try {
-      voiceAssistantService.setGoogleApiKey(googleApiKey.trim());
-      localStorage.setItem('zevronat_google_ai_studio_key', googleApiKey.trim());
-      toast({ title: '✅ API Key Saved', description: 'Google AI Studio key stored locally.' });
-    } catch (err) {
-      toast({ title: 'Failed to Save', description: String(err), variant: 'destructive' });
-    } finally {
-      setIsSavingGoogleKey(false);
-    }
-  };
-
-  const handleClearGoogleKey = () => {
-    voiceAssistantService.clearGoogleApiKey();
-    localStorage.removeItem('zevronat_google_ai_studio_key');
-    setGoogleApiKey('');
-    toast({ title: '✅ API Key Cleared', description: 'Google AI Studio key removed.' });
-  };
-
   if (!profile) {
     return null;
   }
-
-  const hasGoogleKey = !!googleApiKey.trim();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-indigo-50 dark:from-gray-950 dark:via-gray-950 dark:to-indigo-900/20 overflow-x-hidden w-full">
@@ -394,15 +331,6 @@ export default function Settings() {
                 <Mic className="w-3.5 h-3.5 mr-1.5" />
                 Voice
               </TabsTrigger>
-              {profile.role === 'admin' && (
-                <TabsTrigger
-                  value="admin-sessions"
-                  className="flex-1 sm:flex-initial data-[state=active]:bg-indigo-500 data-[state=active]:text-white rounded-lg py-2 px-4 font-semibold text-xs sm:text-sm whitespace-nowrap"
-                >
-                  <Globe className="w-3.5 h-3.5 mr-1.5" />
-                  All Sessions
-                </TabsTrigger>
-              )}
             </TabsList>
           </div>
 
@@ -414,10 +342,10 @@ export default function Settings() {
                   <div>
                     <CardTitle className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 bg-clip-text text-transparent">Active Devices</CardTitle>
                     <CardDescription className="text-xs sm:text-sm mt-0.5">
-                      Manage devices where you're currently signed in
+                      Manage this device and sign out other sessions
                     </CardDescription>
                   </div>
-                  {sessions.length > 1 && (
+                  {sessions.length > 0 && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -443,21 +371,21 @@ export default function Settings() {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {sessions.map((session, index) => (
+                    {sessions.map((session) => (
                       <div
                         key={session.id}
                         className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-xl bg-white/50 dark:bg-gray-800/50 transition-all hover:border-indigo-500/30"
                       >
                         <div className="flex items-start gap-3 flex-1 min-w-0">
                           <div className="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
-                            {getDeviceIcon(session.user_agent)}
+                            {getDeviceIcon(session.user_agent ?? null)}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                               <h3 className="font-semibold text-sm text-gray-900 dark:text-white truncate">
-                                {getDeviceName(session.user_agent)}
+                                {session.current ? 'This Device' : getDeviceName(session.user_agent ?? null)}
                               </h3>
-                              {index === 0 && (
+                              {session.current && (
                                 <Badge variant="default" className="text-[10px] py-0 px-1.5 h-4 font-bold bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
                                   Current
                                 </Badge>
@@ -470,27 +398,15 @@ export default function Settings() {
                                   <span className="font-mono">{session.ip_address}</span>
                                 </div>
                               )}
-                              <div className="flex items-center gap-1.5">
-                                <Clock className="w-3.5 h-3.5" />
-                                <span>Last active {formatLastActive(session.last_active)}</span>
-                              </div>
-                              <p className="text-[11px] truncate">
-                                {session.user_agent || 'Unknown browser'}
-                              </p>
+                              {session.last_active && (
+                                <div className="flex items-center gap-1.5">
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>Last active {formatLastActive(session.last_active)}</span>
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
-                        {index !== 0 && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleSignOutSession(session.id)}
-                            className="border hover:bg-red-50 dark:hover:bg-red-900/30 hover:border-red-500/50 text-xs self-end sm:self-center h-8"
-                          >
-                            <LogOut className="w-3.5 h-3.5 mr-1" />
-                            Sign Out
-                          </Button>
-                        )}
                       </div>
                     ))}
                   </div>
@@ -510,32 +426,6 @@ export default function Settings() {
               </CardHeader>
               <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
                 <form onSubmit={handleChangePassword} className="space-y-4 max-w-md w-full">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="current-password" className="text-xs font-semibold">
-                      Current Password
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        id="current-password"
-                        type={showCurrentPassword ? 'text' : 'password'}
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        required
-                        className="pr-10 h-10 border text-xs sm:text-sm"
-                        placeholder="Enter current password"
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                        className="absolute right-1 top-1/2 transform -translate-y-1/2 h-7 w-7 p-0"
-                      >
-                        {showCurrentPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </Button>
-                    </div>
-                  </div>
-
                   <div className="space-y-1.5">
                     <Label htmlFor="new-password" className="text-xs font-semibold">
                       New Password
@@ -771,7 +661,7 @@ export default function Settings() {
                   <div>
                     <CardTitle className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 bg-clip-text text-transparent">Voice Mode</CardTitle>
                     <CardDescription className="text-xs sm:text-sm mt-0.5">
-                      Configure AI voice preferences and premium Google Chirp 3 HD voices
+                      Configure AI voice preferences — all voices run locally in your browser
                     </CardDescription>
                   </div>
                 </div>
@@ -783,20 +673,14 @@ export default function Settings() {
                     <span className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
                       <span className="text-base">🎙️</span>
                     </span>
-                    Browser Voices (Free, Built-in)
+                    Browser Voices (Free, Built-in, No API Key Required)
                   </h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                    Uses your browser's built-in SpeechSynthesis API. No API key required.
-                    Quality varies by browser and OS.
+                    Uses your browser's built-in SpeechSynthesis API. No external services or API keys needed.
+                    Quality varies by browser and OS. All voices run 100% locally in your browser.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {[
-                      { id: 'natural', name: 'Natural', desc: 'Balanced, neutral tone' },
-                      { id: 'warm', name: 'Warm', desc: 'Friendly, approachable' },
-                      { id: 'professional', name: 'Professional', desc: 'Clear, authoritative' },
-                      { id: 'energetic', name: 'Energetic', desc: 'Upbeat, enthusiastic' },
-                      { id: 'deep', name: 'Deep', desc: 'Low, resonant voice' },
-                    ].map(v => (
+                    {VOICE_PROFILES.map(v => (
                       <Button
                         key={v.id}
                         variant="outline"
@@ -815,178 +699,93 @@ export default function Settings() {
 
                 <Separator className="my-2" />
 
-                {/* Google AI Studio Premium Voices */}
+                {/* Voice Profiles Details */}
                 <div>
                   <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-lg bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center">
-                      <Layers className="w-4 h-4 text-white" />
+                    <span className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center">
+                      <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     </span>
-                    Google AI Studio Voices (Premium)
+                    Available Voice Profiles
                   </h3>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                    Chirp 3 HD voices — ultra-realistic, expressive, multilingual.
-                    Requires your own Google AI Studio API key (free at <a href="https://aistudio.google.com" target="_blank" rel="noopener noreferrer" className="underline text-indigo-600 dark:text-indigo-400 hover:text-indigo-500">aistudio.google.com</a>).
-                  </p>
-
-                  <div className="space-y-3">
-                    <div className="relative">
-                      <Label className="text-xs font-semibold mb-1 block">Google AI Studio API Key</Label>
-                      <div className="relative">
-                        <Input
-                          type={showGoogleKey ? 'text' : 'password'}
-                          value={googleApiKey}
-                          onChange={(e) => setGoogleApiKey(e.target.value)}
-                          placeholder={hasGoogleKey ? '••••••••••••••••' : 'Enter your Google AI Studio API key'}
-                          className="pr-10 h-10 text-xs sm:text-sm"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setShowGoogleKey(!showGoogleKey)}
-                          className="absolute right-1 top-1/2 transform -translate-y-1/2 h-7 w-7 p-0"
-                        >
-                          {showGoogleKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    {VOICE_PROFILES.map(v => (
                       <Button
-                        onClick={handleSaveGoogleKey}
-                        disabled={isSavingGoogleKey || !googleApiKey.trim()}
-                        className="flex items-center gap-2"
+                        key={v.id}
+                        variant="outline"
+                        size="sm"
+                        className="w-full justify-start text-left p-3 h-auto"
+                        onClick={() => voiceAssistantService.setVoiceProfile(v.id)}
                       >
-                        <Key className="w-3.5 h-3.5" />
-                        {hasGoogleKey ? 'Update Key' : 'Save Key'}
-                        {isSavingGoogleKey && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                        <div>
+                          <p className="font-medium text-sm flex items-center gap-1">
+                            <span>{v.avatarIcon}</span>
+                            {v.name}
+                          </p>
+                          <p className="text-[10px] text-gray-500 dark:text-gray-400">{v.desc}</p>
+                        </div>
                       </Button>
-                      {hasGoogleKey && (
-                        <Button
-                          variant="outline"
-                          onClick={handleClearGoogleKey}
-                          className="text-red-600 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 flex items-center gap-2"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Remove Key
-                        </Button>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                      {hasGoogleKey
-                        ? '✅ Premium voices enabled. Use Voice Mode to select Chirp 3 HD voices (Zephyr, Puck, Charon, Koe, Fenrir, Leda, Aoede).'
-                        : '🔒 Premium voices locked. Add your Google AI Studio API key to unlock Chirp 3 HD voices.'}
+                    ))}
+                  </div>
+                  <div className="mt-3 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800">
+                    <p className="text-xs text-indigo-600 dark:text-indigo-400 leading-relaxed">
+                      <strong>Tip:</strong> For best quality, use Chrome/Edge on Windows/macOS which have the highest quality
+                      neural voices. On mobile, Chrome Android and Safari iOS provide good built-in voices.
+                      Voice selection persists across sessions.
                     </p>
                   </div>
                 </div>
 
                 <Separator className="my-2" />
 
-                {/* Voice Profiles */}
+                {/* Voice Settings */}
                 <div>
                   <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center">
-                      <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <span className="w-8 h-8 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+                      <Settings className="w-4 h-4 text-green-600 dark:text-green-400" />
                     </span>
-                    Available Premium Voices
+                    Voice Settings
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                    {[
-                      { id: 'zephyr', name: 'Zephyr', desc: 'Bright & energetic' },
-                      { id: 'puck', name: 'Puck', desc: 'Playful & dynamic' },
-                      { id: 'charon', name: 'Charon', desc: 'Deep & authoritative' },
-                      { id: 'koe', name: 'Koe', desc: 'Warm & friendly' },
-                      { id: 'fenrir', name: 'Fenrir', desc: 'Strong & confident' },
-                      { id: 'leda', name: 'Leda', desc: 'Calm & soothing' },
-                      { id: 'aoede', name: 'Aoede', desc: 'Melodic & expressive' },
-                    ].map(v => (
+                  <div className="space-y-4">
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block flex items-center gap-2">
+                        <span className="w-6 h-6 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                          <Sparkles className="w-3 h-3 text-gray-600 dark:text-gray-400" />
+                        </span>
+                        Speech Rate
+                      </Label>
+                      <Input
+                        type="range"
+                        min="0.5"
+                        max="2"
+                        step="0.1"
+                        value={voiceAssistantService.getSpeechRate()}
+                        onChange={(e) => voiceAssistantService.setSpeechRate(parseFloat(e.target.value))}
+                        className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        Current: {voiceAssistantService.getSpeechRate().toFixed(1)}x
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <Label className="text-xs font-semibold mb-1 block">Auto-play Responses</Label>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Automatically speak AI responses in chat</p>
+                      </div>
                       <Button
-                        key={v.id}
-                        variant="outline"
+                        variant={voiceAssistantService.isAutoPlay() ? 'default' : 'outline'}
                         size="sm"
-                        className="w-full justify-start text-left p-3 h-auto"
-                        onClick={() => voiceAssistantService.setVoiceProfile(`google-${v.id}`)}
-                        disabled={!hasGoogleKey}
+                        onClick={() => voiceAssistantService.setAutoPlay(!voiceAssistantService.isAutoPlay())}
+                        className="h-8"
                       >
-                        <div>
-                          <p className="font-medium text-sm">{v.name}</p>
-                          <p className="text-[10px] text-gray-500 dark:text-gray-400">{v.desc}</p>
-                        </div>
+                        {voiceAssistantService.isAutoPlay() ? 'Enabled' : 'Disabled'}
                       </Button>
-                    ))}
+                    </div>
                   </div>
-                  {!hasGoogleKey && (
-                    <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-2">
-                      Add your Google AI Studio API key above to enable these premium voices.
-                    </p>
-                  )}
                 </div>
               </CardContent>
             </Card>
           </TabsContent>
 
-          {/* Admin Sessions Tab */}
-          {profile.role === 'admin' && (
-            <TabsContent value="admin-sessions" className="space-y-6 mt-4">
-              <Card className="border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg">
-                <CardHeader className="p-4 sm:p-6">
-                  <CardTitle className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 bg-clip-text text-transparent">All User Sessions</CardTitle>
-                  <CardDescription className="text-xs sm:text-sm">
-                    View active sessions across all accounts
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
-                  {isLoading ? (
-                    <div className="flex flex-col items-center justify-center py-8">
-                      <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3" />
-                      <p className="text-xs text-gray-500 dark:text-gray-400">Loading sessions...</p>
-                    </div>
-                  ) : allSessions.length === 0 ? (
-                    <div className="text-center py-8">
-                      <Globe className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
-                      <p className="text-xs text-gray-500 dark:text-gray-400">No active sessions found</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {allSessions.map((session) => (
-                        <div
-                          key={session.id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-xl"
-                        >
-                          <div className="flex items-start gap-3 flex-1 min-w-0">
-                            <div className="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
-                              {getDeviceIcon(session.user_agent)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <h3 className="font-semibold text-sm text-gray-900 dark:text-white truncate">
-                                  {session.username || session.email || 'Unknown User'}
-                                </h3>
-                                <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4">
-                                  {getDeviceName(session.user_agent)}
-                                </Badge>
-                              </div>
-                              <div className="space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
-                                {session.ip_address && (
-                                  <div className="flex items-center gap-1.5">
-                                    <Globe className="w-3.5 h-3.5" />
-                                    <span className="font-mono text-indigo-600 dark:text-indigo-400">{session.ip_address}</span>
-                                  </div>
-                                )}
-                                <div className="flex items-center gap-1.5">
-                                  <Clock className="w-3.5 h-3.5" />
-                                  <span>Last active {formatLastActive(session.last_active)}</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-          )}
         </Tabs>
       </div>
     </div>

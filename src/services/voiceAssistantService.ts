@@ -1,19 +1,18 @@
 /**
  * Voice Assistant Service - Zevronat AI Voice Mode
- *
- * Supports multiple voice providers:
- * 1. Web Speech API (Browser built-in) - Free, no setup required
- * 2. Google AI Studio Live API - High quality, requires API key
- *
+ * 
+ * Pure browser-based voice synthesis using Web Speech API
+ * No external API keys required - runs entirely client-side
+ * 
  * Features:
  * - SpeechSynthesis Web API with automated browser voice matching
- * - Google AI Studio Live API integration for premium voice
  * - Procedural Web Audio API sound synthesis fallback
  * - Real-time audio waveform emission for visualizer animations
  * - LocalStorage persistence for user preferences
+ * - Multiple voice profiles optimized for different contexts
  */
 
-export type VoiceProvider = 'browser' | 'google-ai-studio';
+export type VoiceProvider = 'browser';
 
 export interface VoiceProfile {
   id: string;
@@ -28,13 +27,9 @@ export interface VoiceProfile {
   preferredVoiceNames: string[];
   sampleQuote: string;
   accentColor: string;
-  // Google AI Studio specific
-  googleVoiceName?: string;
-  googleModel?: string;
 }
 
 export const VOICE_PROFILES: VoiceProfile[] = [
-  // Browser-based voices (free, no API key needed)
   {
     id: 'zevronat_natural',
     name: 'Zevronat Natural',
@@ -46,7 +41,7 @@ export const VOICE_PROFILES: VoiceProfile[] = [
     rate: 1.0,
     gender: 'neutral',
     preferredVoiceNames: ['Google US English', 'Microsoft Zira', 'Samantha', 'Karen', 'Victoria', 'Alex', 'Daniel'],
-    sampleQuote: "Hello! I'm Zevronat AI, powered by Zevzenith 1.2. How can I help you today?",
+    sampleQuote: "Hello! I'm Zevronat AI, powered by Zevzenith 1.1. How can I help you today?",
     accentColor: '#6366F1',
   },
   {
@@ -105,134 +100,33 @@ export const VOICE_PROFILES: VoiceProfile[] = [
     sampleQuote: "Systems ready. Awaiting your directive.",
     accentColor: '#8B5CF6',
   },
-  // Google AI Studio voices (premium, requires API key)
   {
-    id: 'google_chirp3_hd_zephyr',
-    name: 'Zephyr (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Bright, clear voice with natural prosody',
-    avatarIcon: '🌬️',
-    tag: 'Chirp 3 HD',
+    id: 'zevronat_whisper',
+    name: 'Zevronat Whisper',
+    provider: 'browser',
+    description: 'Soft, intimate voice for late-night coding',
+    avatarIcon: '🌙',
+    tag: 'Whisper',
     pitch: 1.0,
-    rate: 1.0,
+    rate: 0.85,
     gender: 'female',
-    preferredVoiceNames: [],
-    sampleQuote: "Speaking with Google's latest Chirp 3 HD technology.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Zephyr',
-    googleModel: 'gemini-2.0-flash-live-001',
+    preferredVoiceNames: ['Karen', 'Moira', 'Tessa', 'Samantha'],
+    sampleQuote: "Working quietly in the background...",
+    accentColor: '#A855F7',
   },
   {
-    id: 'google_chirp3_hd_puck',
-    name: 'Puck (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Warm, friendly voice with excellent clarity',
-    avatarIcon: '🎯',
-    tag: 'Chirp 3 HD',
-    pitch: 1.0,
-    rate: 1.0,
+    id: 'zevronat_commander',
+    name: 'Zevronat Commander',
+    provider: 'browser',
+    description: 'Authoritative, crisp voice for commands and directives',
+    avatarIcon: '⚔️',
+    tag: 'Commander',
+    pitch: 0.85,
+    rate: 1.05,
     gender: 'male',
-    preferredVoiceNames: [],
-    sampleQuote: "High-definition voice synthesis from Google AI.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Puck',
-    googleModel: 'gemini-2.0-flash-live-001',
-  },
-  {
-    id: 'google_chirp3_hd_charon',
-    name: 'Charon (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Deep, authoritative voice for professional use',
-    avatarIcon: '🌊',
-    tag: 'Chirp 3 HD',
-    pitch: 1.0,
-    rate: 1.0,
-    gender: 'male',
-    preferredVoiceNames: [],
-    sampleQuote: "Premium voice quality from Google's Chirp 3 HD.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Charon',
-    googleModel: 'gemini-2.0-flash-live-001',
-  },
-  {
-    id: 'google_chirp3_hd_koe',
-    name: 'Koe (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Soft, gentle voice for relaxed conversation',
-    avatarIcon: '🍃',
-    tag: 'Chirp 3 HD',
-    pitch: 1.0,
-    rate: 1.0,
-    gender: 'female',
-    preferredVoiceNames: [],
-    sampleQuote: "Gentle, natural speech synthesis.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Koe',
-    googleModel: 'gemini-2.0-flash-live-001',
-  },
-  {
-    id: 'google_chirp3_hd_fenrir',
-    name: 'Fenrir (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Strong, confident voice for presentations',
-    avatarIcon: '🐺',
-    tag: 'Chirp 3 HD',
-    pitch: 1.0,
-    rate: 1.0,
-    gender: 'male',
-    preferredVoiceNames: [],
-    sampleQuote: "Powerful voice synthesis for any content.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Fenrir',
-    googleModel: 'gemini-2.0-flash-live-001',
-  },
-  {
-    id: 'google_chirp3_hd_leda',
-    name: 'Leda (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Expressive, dynamic voice for storytelling',
-    avatarIcon: '✨',
-    tag: 'Chirp 3 HD',
-    pitch: 1.0,
-    rate: 1.0,
-    gender: 'female',
-    preferredVoiceNames: [],
-    sampleQuote: "Expressive narration with Chirp 3 HD quality.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Leda',
-    googleModel: 'gemini-2.0-flash-live-001',
-  },
-  {
-    id: 'google_chirp3_hd_orcus',
-    name: 'Orcus (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Rich, resonant voice for deep content',
-    avatarIcon: '🏛️',
-    tag: 'Chirp 3 HD',
-    pitch: 1.0,
-    rate: 1.0,
-    gender: 'male',
-    preferredVoiceNames: [],
-    sampleQuote: "Deep, resonant voice from Google's latest models.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Orcus',
-    googleModel: 'gemini-2.0-flash-live-001',
-  },
-  {
-    id: 'google_chirp3_hd_aoede',
-    name: 'Aoede (Chirp 3 HD)',
-    provider: 'google-ai-studio',
-    description: 'Melodic, artistic voice for creative work',
-    avatarIcon: '🎵',
-    tag: 'Chirp 3 HD',
-    pitch: 1.0,
-    rate: 1.0,
-    gender: 'female',
-    preferredVoiceNames: [],
-    sampleQuote: "Artistic voice synthesis for creative projects.",
-    accentColor: '#4285F4',
-    googleVoiceName: 'en-US-Chirp3-HD-Aoede',
-    googleModel: 'gemini-2.0-flash-live-001',
+    preferredVoiceNames: ['Microsoft Mark', 'Ralph', 'Oliver', 'Google UK English Male'],
+    sampleQuote: "Command received. Executing.",
+    accentColor: '#EF4444',
   },
 ];
 
@@ -244,7 +138,6 @@ class VoiceAssistantService {
   private audioCtx: AudioContext | null = null;
   private listeners: Set<(speaking: boolean, messageId: string | null) => void> = new Set();
   private currentlySpeakingMessageId: string | null = null;
-  private googleApiKey: string | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -259,9 +152,6 @@ class VoiceAssistantService {
         this.speechRate = parseFloat(savedRate) || 1.0;
       }
       this.isAutoPlayEnabled = localStorage.getItem('zevronat_voice_autoplay') === 'true';
-
-      // Load Google AI Studio API key
-      this.googleApiKey = localStorage.getItem('zevronat_google_ai_studio_key');
 
       // Pre-warm voices
       if ('speechSynthesis' in window) {
@@ -306,25 +196,6 @@ class VoiceAssistantService {
   public setAutoPlay(enabled: boolean): void {
     this.isAutoPlayEnabled = enabled;
     localStorage.setItem('zevronat_voice_autoplay', enabled.toString());
-  }
-
-  // Google AI Studio API key management
-  public setGoogleApiKey(key: string): void {
-    this.googleApiKey = key;
-    localStorage.setItem('zevronat_google_ai_studio_key', key);
-  }
-
-  public getGoogleApiKey(): string | null {
-    return this.googleApiKey;
-  }
-
-  public hasGoogleApiKey(): boolean {
-    return !!this.googleApiKey;
-  }
-
-  public clearGoogleApiKey(): void {
-    this.googleApiKey = null;
-    localStorage.removeItem('zevronat_google_ai_studio_key');
   }
 
   public subscribe(listener: (speaking: boolean, messageId: string | null) => void): () => void {
@@ -397,14 +268,7 @@ class VoiceAssistantService {
         VOICE_PROFILES.find((v) => v.id === (overrideVoiceId || this.currentVoiceId)) ||
         VOICE_PROFILES[0];
 
-      // Use Google AI Studio Live API if available and configured
-      if (activeVoice.provider === 'google-ai-studio' && this.googleApiKey) {
-        await this.speakWithGoogleLiveAPI(text, activeVoice, messageId);
-        resolve();
-        return;
-      }
-
-      // Fallback to browser SpeechSynthesis
+      // Use browser SpeechSynthesis
       if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance(text);
         const availableVoices = window.speechSynthesis.getVoices();
@@ -455,150 +319,6 @@ class VoiceAssistantService {
         this.playProceduralVoiceTone(activeVoice);
         resolve();
       }
-    });
-  }
-
-  /**
-   * Speak using Google AI Studio Live API (Gemini 2.0 Flash Live)
-   */
-  private async speakWithGoogleLiveAPI(text: string, voice: VoiceProfile, messageId?: string): Promise<void> {
-    if (!this.googleApiKey || !voice.googleVoiceName) {
-      console.warn('Google AI Studio key or voice not configured, falling back to browser TTS');
-      // Fall through to browser TTS
-      return this.speak(text, messageId, 'zevronat_natural');
-    }
-
-    this.notify(true, messageId || 'preview');
-
-    try {
-      // Use the Live API endpoint for streaming TTS
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${voice.googleModel || 'gemini-2.0-flash-live-001'}:streamGenerateContent?alt=sse&key=${encodeURIComponent(this.googleApiKey)}`;
-
-      const requestBody = JSON.stringify({
-        contents: [{
-          role: 'user',
-          parts: [{ text: `Speak this naturally: ${text}` }]
-        }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName: voice.googleVoiceName
-              }
-            }
-          },
-          temperature: 0.7,
-        },
-      });
-
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: requestBody,
-      });
-
-      if (!response.ok) {
-        const errText = await response.text().catch(() => response.statusText);
-        console.warn('Google Live API error:', response.status, errText);
-        throw new Error(`Google Live API error: ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('Stream reader not supported.');
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      // For audio playback, we'll use Web Audio API
-      const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioContextClass) throw new Error('Web Audio API not supported');
-
-      if (!this.audioCtx) this.audioCtx = new AudioContextClass();
-      if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
-
-      // Collect audio chunks
-      const audioChunks: Float32Array[] = [];
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const dataStr = trimmed.slice(5).trim();
-          if (!dataStr || dataStr === '[DONE]') continue;
-
-          try {
-            const parsed = JSON.parse(dataStr);
-            const parts = parsed?.candidates?.[0]?.content?.parts;
-            if (Array.isArray(parts)) {
-              for (const part of parts) {
-                if (part?.inlineData?.data && part.inlineData.mimeType?.startsWith('audio/')) {
-                  // Decode base64 audio data
-                  const binaryString = atob(part.inlineData.data);
-                  const bytes = new Uint8Array(binaryString.length);
-                  for (let i = 0; i < binaryString.length; i++) {
-                    bytes[i] = binaryString.charCodeAt(i);
-                  }
-                  // Convert to Float32Array (assuming 16-bit PCM)
-                  const floatArray = new Float32Array(bytes.buffer);
-                  audioChunks.push(floatArray);
-                }
-              }
-            }
-          } catch {
-            // ignore partial frame
-          }
-        }
-      }
-
-      // Play collected audio
-      if (audioChunks.length > 0) {
-        await this.playAudioChunks(audioChunks);
-      }
-
-      this.notify(false, null);
-    } catch (error) {
-      console.error('Google Live API TTS error:', error);
-      this.notify(false, null);
-      // Fallback to browser TTS
-      await this.speak(text, messageId, 'zevronat_natural');
-    }
-  }
-
-  /**
-   * Play audio chunks using Web Audio API
-   */
-  private async playAudioChunks(chunks: Float32Array[]): Promise<void> {
-    if (!this.audioCtx) return;
-
-    // Concatenate all chunks
-    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const combined = new Float32Array(totalLength);
-    let offset = 0;
-    for (const chunk of chunks) {
-      combined.set(chunk, offset);
-      offset += chunk.length;
-    }
-
-    // Create audio buffer and play
-    const audioBuffer = this.audioCtx.createBuffer(1, combined.length, 24000); // 24kHz sample rate
-    audioBuffer.getChannelData(0).set(combined);
-
-    const source = this.audioCtx.createBufferSource();
-    source.buffer = audioBuffer;
-    source.connect(this.audioCtx.destination);
-    source.start();
-
-    // Wait for playback to finish
-    await new Promise<void>((resolve) => {
-      source.onended = () => resolve();
     });
   }
 

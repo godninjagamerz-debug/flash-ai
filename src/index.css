@@ -17,53 +17,51 @@
   :root {
     --radius: 0.5rem;
 
-    /* Deep navy-black base / near-white primary text */
-    --background: 222 40% 7%;
-    --foreground: 220 14% 90%;
+    /* Light mode (default) - Clean white base with dark text */
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
 
-    --card: 222 47% 11%;
-    --card-foreground: 220 14% 90%;
-    --popover: 222 47% 11%;
-    --popover-foreground: 220 14% 90%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
 
-    /* Signal color: a cyan-blue that stays legible without glaring in a dark environment */
     --primary: 199 89% 36.5%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 220 14% 90%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 222 47% 11%;
 
-    --muted: 217 33% 15%;
-    --muted-foreground: 218 11% 65%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 215 16% 47%;
 
-    --accent: 199 60% 22%;
-    --accent-foreground: 199 89% 82%;
+    --accent: 199 89% 94%;
+    --accent-foreground: 199 89% 36.5%;
 
-    --destructive: 0 63% 52%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    /* 1px low-contrast border, taking over the separation role that shadows would otherwise play */
-    --border: 215 28% 17%;
-    --input: 215 28% 20%;
-    --ring: 199 89% 60%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 199 89% 36.5%;
 
-    --chart-1: 199 89% 60%;
+    --chart-1: 199 89% 36.5%;
     --chart-2: 218 11% 65%;
     --chart-3: 160 50% 52%;
     --chart-4: 262 60% 68%;
     --chart-5: 30 70% 60%;
 
-    --sidebar-background: 222 45% 6%;
-    --sidebar-foreground: 220 14% 90%;
-    --sidebar-primary: 199 89% 60%;
-    --sidebar-primary-foreground: 222 47% 9%;
-    --sidebar-accent: 217 33% 14%;
-    --sidebar-accent-foreground: 220 14% 90%;
-    --sidebar-border: 215 28% 15%;
-    --sidebar-ring: 199 89% 60%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 222 47% 11%;
+    --sidebar-primary: 199 89% 36.5%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 14% 96%;
+    --sidebar-accent-foreground: 222 47% 11%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 199 89% 36.5%;
   }
 
-  /* The theme is dark by default; .dark keeps identical values as a compatibility layer */
+  /* Dark mode */
   .dark {
     --radius: 0.5rem;
     --background: 222 40% 7%;

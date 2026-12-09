@@ -18,7 +18,7 @@ Welcome to the Zevronat AI beta build.
 3. Start chatting!
 
 ## Features in this build
-- Single model: Zevzenith 1.2 (Our best model ever)
+- Single model: Zevzenith 1.1
 - Image generation via /imagine
 - Conversation history with search
 - Dark / light theme

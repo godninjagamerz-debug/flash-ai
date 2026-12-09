@@ -25,10 +25,12 @@ export const uploadTrackerService = {
   },
 
   getLimitBytes(plan: PlanType = 'free', customSeatMB?: number): number {
-    if (plan === 'enterprise' && customSeatMB) {
+    // PlanType is currently only 'free', but keeping enterprise/pro logic for future
+    const planStr = plan as string;
+    if (planStr === 'enterprise' && customSeatMB) {
       return Math.min(10240, Math.max(2048, customSeatMB)) * 1024 * 1024;
     }
-    return UPLOAD_LIMITS_BYTES[plan] || UPLOAD_LIMITS_BYTES.free;
+    return UPLOAD_LIMITS_BYTES[plan as keyof typeof UPLOAD_LIMITS_BYTES] || UPLOAD_LIMITS_BYTES.free;
   },
 
   canUpload(fileSizeBytes: number, userId: string = 'guest', plan: PlanType = 'free'): { allowed: boolean; reason?: string } {
@@ -68,8 +70,9 @@ export const uploadTrackerService = {
    * Only Pro users OR Enterprise users with > 100,000 credits can generate public web links
    */
   canGenerateShareLink(plan: PlanType, userCredits: number): boolean {
-    if (plan === 'pro') return true;
-    if (plan === 'enterprise' && userCredits >= 100000) return true;
+    const planStr = plan as string;
+    if (planStr === 'pro') return true;
+    if (planStr === 'enterprise' && userCredits >= 100000) return true;
     return false;
   },
 

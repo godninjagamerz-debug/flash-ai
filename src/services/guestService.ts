@@ -63,5 +63,24 @@ export const guestService = {
     }
     localStorage.setItem(GUEST_CONVERSATIONS_KEY, JSON.stringify(list));
     window.dispatchEvent(new Event('zevronat_guest_chat_updated'));
+  },
+
+  // Add a message to an existing conversation
+  addMessage(conversationId: string, message: any): void {
+    const list = this.getConversations();
+    const index = list.findIndex((c: any) => c.id === conversationId);
+    if (index >= 0) {
+      const conv = list[index];
+      if (!conv.messages) conv.messages = [];
+      conv.messages.push(message);
+      conv.updated_at = new Date().toISOString();
+      // Update title if it's the first user message
+      if (conv.title === 'New Chat' && message.role === 'user') {
+        conv.title = message.content.slice(0, 50);
+      }
+      list[index] = conv;
+      localStorage.setItem(GUEST_CONVERSATIONS_KEY, JSON.stringify(list));
+      window.dispatchEvent(new Event('zevronat_guest_chat_updated'));
+    }
   }
 };

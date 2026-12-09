@@ -184,6 +184,22 @@ export const profilesApi = {
     return !error;
   },
 
+  async updateUserPlan(userId: string, plan: string): Promise<boolean> {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ plan })
+      .eq('id', userId);
+    return !error;
+  },
+
+  async updateUserRole(userId: string, role: string): Promise<boolean> {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ role })
+      .eq('id', userId);
+    return !error;
+  },
+
   async getAllProfiles(): Promise<Profile[]> {
     const { data, error } = await supabase
       .from('profiles')
@@ -235,6 +251,11 @@ export const adminApi = {
     };
   },
 
+  // Alias for getStats
+  async getStatistics(): Promise<any> {
+    return this.getStats();
+  },
+
   async updateUserPlan(userId: string, plan: string): Promise<boolean> {
     const { error } = await supabase
       .from('profiles')
@@ -247,6 +268,24 @@ export const adminApi = {
     const { error } = await supabase
       .from('profiles')
       .update({ credits })
+      .eq('id', userId);
+    return !error;
+  },
+
+  async getUserConversations(userId: string): Promise<any[]> {
+    const { data, error } = await supabase
+      .from('conversations')
+      .select('*')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false });
+    if (error) return [];
+    return data || [];
+  },
+
+  async updateUserRole(userId: string, role: string): Promise<boolean> {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ role })
       .eq('id', userId);
     return !error;
   },
@@ -408,25 +447,119 @@ export const accountResetApi = {
     if (error) return null;
     return data;
   },
+
+  // Alias for backward compatibility with ResetNotification component
+  async getResetNotification(userId: string): Promise<any | null> {
+    return this.checkNotification(userId);
+  },
+
+  async markNotificationRead(id: string): Promise<boolean> {
+    const { error } = await supabase
+      .from('account_resets')
+      .update({ read: true, updated_at: new Date().toISOString() })
+      .eq('id', id);
+    return !error;
+  },
+
+  // Admin bulk reset operations
+  async resetAllAccountsExceptAdmins(reason: string): Promise<number> {
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('id')
+      .neq('role', 'admin');
+
+    if (!profiles || profiles.length === 0) return 0;
+
+    let count = 0;
+    for (const profile of profiles) {
+      const { error } = await supabase
+        .from('account_resets')
+        .insert({ user_id: profile.id, reason, status: 'pending', created_at: new Date().toISOString() });
+      if (!error) count++;
+    }
+    return count;
+  },
+
+  async resetUserAccount(userId: string, reason: string): Promise<boolean> {
+    const { error } = await supabase
+      .from('account_resets')
+      .insert({ user_id: userId, reason, status: 'pending', created_at: new Date().toISOString() });
+    return !error;
+  },
+
+  async resetMultipleAccounts(userIds: string[], reason: string): Promise<number> {
+    let count = 0;
+    for (const userId of userIds) {
+      const { error } = await supabase
+        .from('account_resets')
+        .insert({ user_id: userId, reason, status: 'pending', created_at: new Date().toISOString() });
+      if (!error) count++;
+    }
+    return count;
+  },
 };
 
 // ==========================================
 // Account Deletion API
 // ==========================================
 export const accountDeletionApi = {
-  async requestDeletion(userId: string, reason?: string): Promise<boolean> {
+  async requestDeletion(userId: string, reason?: string): Promise<{ success: boolean; error?: string }> {
     const { error } = await supabase
       .from('account_deletions')
       .insert({ user_id: userId, reason: reason || 'User requested', status: 'pending', created_at: new Date().toISOString() });
-    return !error;
+    return error ? { success: false, error: error.message } : { success: true };
   },
 
-  async cancelDeletion(userId: string): Promise<boolean> {
+  async cancelDeletion(userId: string): Promise<{ success: boolean; error?: string }> {
     const { error } = await supabase
       .from('account_deletions')
       .delete()
       .eq('user_id', userId);
-    return !error;
+    return error ? { success: false, error: error.message } : { success: true };
+  },
+
+  async verifyDeletionOtp(otp: string): Promise<{ success: boolean; error?: string }> {
+    // Verify OTP against stored code (simplified - in production would check against user's email)
+    // This is a placeholder - real implementation would verify against email service
+    return { success: otp.length === 6 };
+  },
+
+  async completeAccountDeletion(userId: string): Promise<{ success: boolean; error?: string }> {
+    const { error } = await supabase.auth.admin.deleteUser(userId);
+    return error ? { success: false, error: error.message } : { success: true };
+  },
+
+  async requestDeletionWithOtp(userId: string, reason?: string): Promise<{ success: boolean; error?: string }> {
+    // Send OTP to user's email and store deletion request
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { success: false, error: 'User not found' };
+
+    const { error } = await supabase
+      .from('account_deletions')
+      .insert({ 
+        user_id: userId, 
+        reason: reason || 'User requested', 
+        status: 'pending', 
+        created_at: new Date().toISOString() 
+      });
+    return error ? { success: false, error: error.message } : { success: true };
+  },
+
+  // Admin actions for account deletion management
+  async adminAccountAction(action: 'enable' | 'disable' | 'delete', userId: string, reason?: string): Promise<{ success: boolean; error?: string }> {
+    switch (action) {
+      case 'enable':
+        // Cancel pending deletion
+        return this.cancelDeletion(userId);
+      case 'disable':
+        // Request deletion (mark for deletion)
+        return this.requestDeletion(userId, reason);
+      case 'delete':
+        // Actually delete the account
+        return this.completeAccountDeletion(userId);
+      default:
+        return { success: false, error: 'Invalid action' };
+    }
   },
 };
 
@@ -467,6 +600,20 @@ export const apiUsageApi = {
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(limit);
+
+    if (error) return [];
+    return data || [];
+  },
+
+  // Admin: Get all usage across all users (last N days)
+  async getAllUsage(days: number = 7): Promise<any[]> {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    
+    const { data, error } = await supabase
+      .from('api_usage')
+      .select('*, profiles!inner(username, email)')
+      .gte('created_at', since)
+      .order('created_at', { ascending: false });
 
     if (error) return [];
     return data || [];

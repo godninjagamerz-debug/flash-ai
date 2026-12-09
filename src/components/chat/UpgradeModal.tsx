@@ -50,8 +50,8 @@ export function UpgradeModal({ open, onClose, featureName }: UpgradeModalProps) 
               <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             </div>
             <div className="flex-1">
-              <p className="font-semibold text-gray-900 dark:text-white">Zevzenith 1.2 Model</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Our best model ever — unlimited access</p>
+              <p className="font-semibold text-gray-900 dark:text-white">Zevzenith 1.1</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Browser-based assistant with deterministic tools and optional web research</p>
             </div>
             <Check className="w-5 h-5 text-green-500 shrink-0" />
           </div>

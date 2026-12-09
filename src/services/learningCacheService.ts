@@ -30,65 +30,81 @@ interface CacheStats {
 const CACHE_KEY = 'zevronat_learning_cache';
 const MAX_ENTRIES = 1000;
 const TTL_DAYS = 30; // Time to live in days
-const SIMILARITY_THRESHOLD = 0.85; // For fuzzy matching (future enhancement)
+const MAX_RESPONSE_SIZE = 50 * 1024; // 50KB max per response
+const CACHE_VERSION = 1;
 
 class LearningCacheService {
   private cache: Map<string, CacheEntry> = new Map();
   private initialized = false;
+  private initPromise: Promise<void> | null = null;
+  private saveMutex = false;
+  private saveQueue: Array<() => void> = [];
 
   /**
    * Initialize the cache from localStorage
    */
   private async init(): Promise<void> {
     if (this.initialized) return;
+    if (this.initPromise) return this.initPromise;
 
-    try {
-      const stored = localStorage.getItem(CACHE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored) as Record<string, CacheEntry>;
-        // Filter out expired entries
-        const now = Date.now();
-        const ttlMs = TTL_DAYS * 24 * 60 * 60 * 1000;
+    this.initPromise = (async () => {
+      try {
+        const stored = localStorage.getItem(CACHE_KEY);
+        if (stored) {
+          const parsed = JSON.parse(stored) as Record<string, CacheEntry>;
+          // Filter out expired entries and validate version
+          const now = Date.now();
+          const ttlMs = TTL_DAYS * 24 * 60 * 60 * 1000;
 
-        for (const [key, entry] of Object.entries(parsed)) {
-          if (now - entry.timestamp < ttlMs) {
-            this.cache.set(key, entry);
+          for (const [key, entry] of Object.entries(parsed)) {
+            // Check version compatibility and TTL
+            if ((entry as any).version === CACHE_VERSION && now - entry.timestamp < ttlMs) {
+              this.cache.set(key, entry);
+            }
+          }
+
+          // If we cleaned up expired entries, save back
+          if (this.cache.size !== Object.keys(parsed).length) {
+            await this.save();
           }
         }
-
-        // If we cleaned up expired entries, save back
-        if (this.cache.size !== Object.keys(parsed).length) {
-          this.save();
-        }
+      } catch (error) {
+        console.warn('Failed to load learning cache:', error);
+        this.cache.clear();
       }
-    } catch (error) {
-      console.warn('Failed to load learning cache:', error);
-      this.cache.clear();
-    }
 
-    this.initialized = true;
+      this.initialized = true;
+    })();
+
+    return this.initPromise;
   }
 
   /**
-   * Generate a cache key from a question
+   * Generate a cache key from a question using SHA-256
    */
-  private getCacheKey(question: string, model: string, effort: string): string {
+  private async getCacheKey(question: string, model: string, effort: string): Promise<string> {
     // Normalize: lowercase, trim, remove extra whitespace
     const normalized = question.toLowerCase().trim().replace(/\s+/g, ' ');
-    // Simple hash for the key
-    let hash = 0;
-    for (let i = 0; i < normalized.length; i++) {
-      const char = normalized.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash = hash & hash; // Convert to 32bit integer
-    }
-    return `${model}_${effort}_${Math.abs(hash).toString(36)}`;
+    // Use SHA-256 for collision-resistant keys
+    const encoder = new TextEncoder();
+    const data = encoder.encode(`${model}|${effort}|${normalized}`);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hash = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    return `${model}_${effort}_${hash}`;
   }
 
   /**
-   * Save cache to localStorage
+   * Save cache to localStorage with mutex for concurrent access
    */
-  private save(): void {
+  private async save(): Promise<void> {
+    // If a save is in progress, queue this one
+    if (this.saveMutex) {
+      return new Promise<void>((resolve) => {
+        this.saveQueue.push(resolve);
+      });
+    }
+
+    this.saveMutex = true;
     try {
       // Implement LRU eviction if over limit
       if (this.cache.size > MAX_ENTRIES) {
@@ -109,10 +125,36 @@ class LearningCacheService {
         }
       }
 
-      const obj = Object.fromEntries(this.cache);
-      localStorage.setItem(CACHE_KEY, JSON.stringify(obj));
+      // Add version to each entry
+      const obj: Record<string, CacheEntry & { version: number }> = {};
+      for (const [key, entry] of this.cache.entries()) {
+        obj[key] = { ...entry, version: CACHE_VERSION };
+      }
+
+      const json = JSON.stringify(obj);
+
+      // Check size before saving
+      if (json.length > 4.5 * 1024 * 1024) { // 4.5MB limit (leave room for other localStorage)
+        console.warn('[Learning Cache] Cache too large, trimming...');
+        // Remove oldest entries until under limit
+        const entries = Array.from(this.cache.entries());
+        entries.sort((a, b) => a[1].timestamp - b[1].timestamp);
+        while (JSON.stringify(Object.fromEntries(entries.map(([k, v]) => [k, { ...v, version: CACHE_VERSION }]))).length > 4.5 * 1024 * 1024 && entries.length > 0) {
+          this.cache.delete(entries.shift()![0]);
+        }
+      }
+
+      localStorage.setItem(CACHE_KEY, json);
     } catch (error) {
       console.warn('Failed to save learning cache:', error);
+    } finally {
+      this.saveMutex = false;
+      // Process queued saves
+      while (this.saveQueue.length > 0) {
+        const resolve = this.saveQueue.shift()!;
+        // Trigger another save for the next in queue
+        this.save().then(resolve);
+      }
     }
   }
 
@@ -120,16 +162,17 @@ class LearningCacheService {
    * Check if a cached response exists for the question
    * Returns the cached answer if found, null otherwise
    */
-  async getCachedResponse(question: string, model: string = 'zevzenith-1.2', effort: string = 'low'): Promise<string | null> {
+  async getCachedResponse(question: string, model: string = 'krypton-1.1', effort: string = 'low'): Promise<string | null> {
     await this.init();
 
-    const key = this.getCacheKey(question, model, effort);
+    const key = await this.getCacheKey(question, model, effort);
     const entry = this.cache.get(key);
 
     if (entry) {
       // Increment hit count
       entry.hitCount++;
       entry.timestamp = Date.now(); // Update timestamp for LRU
+      // Don't await save to avoid blocking
       this.save();
       console.log(`[Learning Cache] HIT: "${question.substring(0, 50)}..." (hits: ${entry.hitCount})`);
       return entry.answer;
@@ -141,12 +184,19 @@ class LearningCacheService {
 
   /**
    * Store a new question-answer pair in the cache
+   * Only caches responses under MAX_RESPONSE_SIZE
    */
-  async cacheResponse(question: string, answer: string, model: string = 'zevzenith-1.2', effort: string = 'low'): Promise<void> {
+  async cacheResponse(question: string, answer: string, model: string = 'krypton-1.1', effort: string = 'low'): Promise<void> {
+    // Skip caching if response is too large
+    if (answer.length > MAX_RESPONSE_SIZE) {
+      console.log(`[Learning Cache] SKIPPED (too large): "${question.substring(0, 50)}..." (${answer.length} chars)`);
+      return;
+    }
+
     await this.init();
 
     const normalized = question.toLowerCase().trim().replace(/\s+/g, ' ');
-    const key = this.getCacheKey(question, model, effort);
+    const key = await this.getCacheKey(question, model, effort);
 
     const entry: CacheEntry = {
       question,
@@ -159,7 +209,7 @@ class LearningCacheService {
     };
 
     this.cache.set(key, entry);
-    this.save();
+    await this.save();
     console.log(`[Learning Cache] STORED: "${question.substring(0, 50)}..."`);
   }
 
@@ -212,12 +262,12 @@ class LearningCacheService {
   /**
    * Remove a specific entry by question
    */
-  async removeEntry(question: string, model: string = 'zevzenith-1.2', effort: string = 'low'): Promise<boolean> {
+  async removeEntry(question: string, model: string = 'krypton-1.1', effort: string = 'low'): Promise<boolean> {
     await this.init();
-    const key = this.getCacheKey(question, model, effort);
+    const key = await this.getCacheKey(question, model, effort);
     const deleted = this.cache.delete(key);
     if (deleted) {
-      this.save();
+      await this.save();
     }
     return deleted;
   }
@@ -235,7 +285,11 @@ class LearningCacheService {
    */
   async exportCache(): Promise<string> {
     await this.init();
-    return JSON.stringify(Object.fromEntries(this.cache), null, 2);
+    const obj: Record<string, CacheEntry & { version: number }> = {};
+    for (const [key, entry] of this.cache.entries()) {
+      obj[key] = { ...entry, version: CACHE_VERSION };
+    }
+    return JSON.stringify(obj, null, 2);
   }
 
   /**
@@ -243,19 +297,20 @@ class LearningCacheService {
    */
   async importCache(json: string): Promise<number> {
     try {
-      const parsed = JSON.parse(json) as Record<string, CacheEntry>;
+      const parsed = JSON.parse(json) as Record<string, CacheEntry & { version?: number }>;
       let imported = 0;
       const now = Date.now();
       const ttlMs = TTL_DAYS * 24 * 60 * 60 * 1000;
 
       for (const [key, entry] of Object.entries(parsed)) {
-        if (now - entry.timestamp < ttlMs) {
+        // Check version compatibility and TTL
+        if (entry.version === CACHE_VERSION && now - entry.timestamp < ttlMs) {
           this.cache.set(key, entry);
           imported++;
         }
       }
 
-      this.save();
+      await this.save();
       return imported;
     } catch (error) {
       console.error('Failed to import cache:', error);

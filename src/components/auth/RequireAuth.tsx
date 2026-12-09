@@ -7,11 +7,13 @@ interface RequireAuthProps {
   whiteList?: string[];
 }
 
-export function RequireAuth({ children, whiteList = ['/login', '/'] }: RequireAuthProps) {
+export function RequireAuth({ children, whiteList = ['/login', '/plans', '/'] }: RequireAuthProps) {
   const { user, profile, loading, refreshProfile } = useAuth();
   const hasGuestSession = profile?.id.startsWith('guest_') ?? false;
   const location = useLocation();
   const navigate = useNavigate();
+
+  console.log('[RequireAuth] State:', { user: !!user, hasGuestSession, loading, location: location.pathname });
 
   useEffect(() => {
     if (!user || profile?.is_disabled) return;
@@ -41,6 +43,7 @@ export function RequireAuth({ children, whiteList = ['/login', '/'] }: RequireAu
   }, [user, hasGuestSession, loading, location, navigate, whiteList]);
 
   if (loading) {
+    console.log('[RequireAuth] Showing loading screen');
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
         <div className="flex flex-col items-center gap-4">
@@ -67,5 +70,6 @@ export function RequireAuth({ children, whiteList = ['/login', '/'] }: RequireAu
     );
   }
 
+  console.log('[RequireAuth] Rendering children');
   return <>{children}</>;
 }

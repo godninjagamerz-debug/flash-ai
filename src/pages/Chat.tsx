@@ -6,14 +6,16 @@ import {
   Key, Brain, ChevronDown, Gauge,
   FolderOpen, Video, Box, Blocks, Bug, HardDrive, ExternalLink,
   Mic, MicOff, Volume2, FileText, Search, History,
-  Sun, Moon, Bot, MessageSquare,
+  Sun, Moon, Bot, MessageSquare, Check,
 } from 'lucide-react';
+import { BrowserCompatWarning } from '@/components/common/BrowserCompatWarning';
 import { Button } from '@/components/ui/button';
 import { VideoGenerationModal } from '@/components/media/VideoGenerationModal';
 import { GameBridgeModal } from '@/components/bridge/GameBridgeModal';
 import { PluginCenterModal } from '@/components/plugins/PluginCenterModal';
 import { AppInstallModal } from '@/components/install/AppInstallModal';
 import { BugReportModal } from '@/components/bugs/BugReportModal';
+import { UpgradeModal } from '@/components/chat/UpgradeModal';
 import { pluginService, type PluginDefinition } from '@/services/pluginService';
 import { MessageBubble } from '@/components/chat/MessageBubble';
 import { ArtifactViewer, extractArtifactsFromContent } from '@/components/chat/ArtifactViewer';
@@ -23,8 +25,9 @@ import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { ZevronatLogo } from '@/components/common/ZevronatLogo';
 import { ChatHistory } from '@/components/chat/ChatHistory';
 import { streamChat, type StreamMetrics } from '@/services/llm';
-import { generateImageFromText, generateImageFromImage, isImageGenerationRequest } from '@/services/imageGeneration';
+import { generateImageFromText, generateImageFromImage, isImageGenerationRequest, generateImagePrompt, type GeneratedPrompt } from '@/services/imageGeneration';
 import { moderateContent } from '@/services/contentModeration';
+import { tlmTrainingService } from '@/services/tlmTrainingService';
 import type { Message, ApiContent, ImageAttachment } from '@/types/chat';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -40,7 +43,6 @@ import type { Conversation } from '@/types/types';
 import { guestService } from '@/services/guestService';
 import { uploadTrackerService } from '@/services/uploadTrackerService';
 import { getRandomGreeting } from '@/utils/greetings';
-import { learningCacheService } from '@/services/learningCacheService';
 import { voiceAssistantService } from '@/services/voiceAssistantService';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -136,12 +138,11 @@ export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [streamingContent, setStreamingContent] = useState('');
   const [streamingActivity, setStreamingActivity] = useState('Thinking');
   const [attachedImages, setAttachedImages] = useState<ImageAttachment[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
-  const [selectedModel, setSelectedModel] = useState<ModelId>('zevzenith-1.2');
+  const [selectedModel, setSelectedModel] = useState<ModelId>('krypton-1.1');
   const [selectedEffort, setSelectedEffort] = useState<EffortLevel>('low');
   const [activeMode, setActiveMode] = useState<AiModeId>('general');
   const [showModeMenu, setShowModeMenu] = useState(false);
@@ -152,15 +153,21 @@ export default function Chat() {
   const [systemPrompts, setSystemPrompts] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem('zevronat_system_prompts') || '{}'); } catch { return {}; }
   });
-  const [showCacheStats, setShowCacheStats] = useState(false);
-  const [cacheStats, setCacheStats] = useState<{ totalEntries: number; totalHits: number } | null>(null);
 
+  const [streamMetrics, setStreamMetrics] = useState<StreamMetrics | null>(null);
+  
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const voiceRecognitionRef = useRef<any>(null);
+  const isSendingRef = useRef(false);
   const navigate = useNavigate();
   const { profile, signOut } = useAuth();
+
+  // Voice Input State (for "vibe coding" - speech to text)
+  const [isVoiceInputActive, setIsVoiceInputActive] = useState(false);
+  const [voiceInputTranscript, setVoiceInputTranscript] = useState('');
 
   const isGuest = guestService.isGuest() || !profile;
   const effectivePlan: PlanType = 'free';
@@ -233,20 +240,21 @@ export default function Chat() {
   }, [isGuest, profile?.id]);
 
   useEffect(() => {
-    if (currentConversationId) loadMessages(currentConversationId);
+    if (currentConversationId && !isSendingRef.current) loadMessages(currentConversationId);
   }, [currentConversationId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, streamingContent]);
+  }, [messages]);
 
-  // Load cache stats on mount
+  // Signal to App that UI is fully mounted (for splash screen)
   useEffect(() => {
-    learningCacheService.getStats().then(stats => {
-      setCacheStats({ totalEntries: stats.totalEntries, totalHits: stats.totalHits });
-    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('zevronat_ui_mounted'));
+    }
   }, []);
 
+  
   const loadConversations = async () => {
     if (isGuest) {
       const localConvs = guestService.getConversations();
@@ -278,6 +286,9 @@ export default function Chat() {
   };
 
   const handleNewConversation = async () => {
+    // Start new TLM training session
+    tlmTrainingService.newSession();
+
     if (isGuest) {
       const newConv: Conversation = {
         id: crypto.randomUUID(),
@@ -359,7 +370,8 @@ export default function Chat() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleSend = async (messageText?: string) => {
+  // Handle sending messages - must be defined before startVoiceInput uses it
+  const handleSend = useCallback(async (messageText?: string) => {
     const textToSend = messageText || input.trim();
     if (!textToSend && attachedImages.length === 0) return;
     if (isLoading) return;
@@ -381,23 +393,31 @@ export default function Chat() {
     if (isImageGenerationRequest(textToSend)) {
       setIsLoading(true);
       try {
-        const img = attachedImages.length > 0
+        const promptResult = attachedImages.length > 0
           ? await generateImageFromImage(attachedImages[0].data, attachedImages[0].mimeType as any, textToSend)
           : await generateImageFromText(textToSend);
+        
+        // Parse the result - it could be a GeneratedPrompt object or a string
+        let promptContent: string;
+        if (typeof promptResult === 'string') {
+          promptContent = promptResult;
+        } else {
+          promptContent = promptResult.copyReady || promptResult.positivePrompt;
+        }
+        
         setMessages(prev => [
           ...prev,
           { id: crypto.randomUUID(), role: 'user', content: textToSend, timestamp: Date.now() },
           {
             id: crypto.randomUUID(),
             role: 'model',
-            content: '✨ Generated image ready:',
+            content: `🎨 **Image Prompt Generated** — Copy this to any image generator (Midjourney, DALL-E, Stable Diffusion, Firefly):\n\n\`\`\`\n${promptContent}\n\`\`\`\n\n*Tip: The prompt includes optimized parameters for your chosen model. For actual image generation, paste this into your preferred AI image tool.*`,
             timestamp: Date.now(),
-            media: { type: 'image', data: img, mimeType: 'image/png', name: 'generated.png' },
           },
         ]);
         setInput('');
       } catch (err: any) {
-        toast.error(err?.message || 'Image generation failed');
+        toast.error(err?.message || 'Prompt generation failed');
       } finally {
         setIsLoading(false);
       }
@@ -405,6 +425,7 @@ export default function Chat() {
     }
 
     let convId = currentConversationId;
+    isSendingRef.current = true;
     try {
       if (!convId) {
         const title = generateTitle(textToSend || 'Artifact Workspace');
@@ -418,6 +439,15 @@ export default function Chat() {
           };
           guestService.saveConversation(newConv);
           convId = newConv.id;
+          // Pre-save user message so loadMessages finds it
+          const userMessageForConv: Message = {
+            id: crypto.randomUUID(),
+            role: 'user',
+            content: textToSend,
+            timestamp: Date.now(),
+            images: attachedImages.length > 0 ? attachedImages : undefined,
+          };
+          guestService.addMessage(convId, userMessageForConv);
           setCurrentConversationId(convId);
           setConversations(prev => [newConv, ...prev]);
         } else {
@@ -438,94 +468,157 @@ export default function Chat() {
         images: attachedImages.length > 0 ? attachedImages : undefined,
       };
 
-      const nextMessages = [...messages, userMessage];
-      setMessages(nextMessages);
+      setMessages(prev => [...prev, userMessage]);
       setInput('');
       setAttachedImages([]);
       setIsLoading(true);
-      setStreamingActivity('Thinking');
-      setStreamingContent('');
 
-      if (convId && !isGuest) {
-        await messagesApi.createMessage(convId, 'user', textToSend, userMessage.images).catch(() => {});
-      }
+      const assistantMessage: Message = {
+        id: crypto.randomUUID(),
+        role: 'model',
+        content: '',
+        timestamp: Date.now(),
+      };
+
+      setMessages(prev => [...prev, assistantMessage]);
+
+      // Stream the AI response
+      let fullResponse = '';
+      const messagesForAPI: ApiContent[] = [
+        ...messages.slice(-6).map<ApiContent>(m => ({
+          role: m.role === 'model' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        })),
+        { role: 'user', parts: [{ text: textToSend }] },
+      ];
+
+      // Add system instruction
+      messagesForAPI.unshift({
+        role: 'user',
+        parts: [{
+          text: '[SYSTEM INSTRUCTION: You are Zevronat AI, powered by Zevzenith 1.1. Respond clearly and directly using clean Markdown. Be helpful, and distinguish verified facts from uncertainty.]'
+        }]
+      });
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      const activeModeDef = AI_MODES.find(m => m.id === activeMode);
-      const artifactInstruction = 'When outputting code or files, include a filename comment on line 1 (e.g., `// filename: App.tsx` or `<!-- filename: index.html -->`) so the user can open or download it as a Claude-style Artifact.';
-      const systemInstruction = [activeModeDef?.systemPrompt, artifactInstruction, convId ? systemPrompts[convId] : ''].filter(Boolean).join('\n\n');
+      setStreamingActivity('Thinking');
+      setStreamMetrics(null);
 
-      const apiMessages: ApiContent[] = [
-        { role: 'user', parts: [{ text: `[SYSTEM INSTRUCTION: ${systemInstruction}]` }] },
-        { role: 'model', parts: [{ text: 'Understood.' }] },
-        ...nextMessages.map((msg) => ({
-          role: msg.role,
-          parts: [
-            ...(msg.images?.map(img => ({ inlineData: { mimeType: img.mimeType, data: img.data } })) || []),
-            ...(msg.content ? [{ text: msg.content }] : []),
-          ],
-        })),
-      ];
-
-      let fullResponse = '';
-      let streamMetrics: StreamMetrics | null = null;
-
-      for await (const chunk of streamChat(apiMessages, selectedModel, selectedEffort, effectivePlan, controller.signal, (m) => { streamMetrics = m; })) {
+      for await (const chunk of streamChat(
+        messagesForAPI,
+        selectedModel,
+        selectedEffort,
+        isGuest ? 'free' : 'pro',
+        controller.signal,
+        (metrics) => {
+          setStreamMetrics(metrics);
+        },
+        (stage) => {
+          setStreamingActivity(stage.status === 'running' ? `${stage.label}…` : stage.label);
+        }
+      )) {
         if (controller.signal.aborted) break;
         fullResponse += chunk;
-        if (streamingMode === 'stream') setStreamingContent(fullResponse);
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMessage.id ? { ...m, content: fullResponse } : m
+        ));
       }
 
-      if (fullResponse) {
-        const assistantMessage: Message = {
-          id: crypto.randomUUID(),
-          role: 'model',
-          content: fullResponse,
-          timestamp: Date.now(),
-        };
-        const updatedAll = [...nextMessages, assistantMessage];
-        setMessages(updatedAll);
-        setStreamingContent('');
-
-        if (isGuest && convId) {
-          guestService.saveConversation({
-            id: convId,
-            user_id: 'guest',
-            title: generateTitle(textToSend),
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-            messages: updatedAll,
-          });
-        } else if (convId) {
-          await messagesApi.createMessage(convId, 'assistant', fullResponse).catch(() => {});
+      // Save to conversation history
+      if (convId && fullResponse) {
+        if (isGuest) {
+          guestService.addMessage(convId, userMessage);
+          guestService.addMessage(convId, { ...assistantMessage, content: fullResponse });
+        } else {
+          await messagesApi.createMessage(convId, 'user', userMessage.content, userMessage.images);
+          await messagesApi.createMessage(convId, 'assistant', fullResponse);
         }
-
-        if (profile?.id && streamMetrics && !isGuest) {
-          const m = streamMetrics as StreamMetrics;
-          apiUsageApi.logUsage({
-            model: selectedModel,
-            inputTokens: m.inputTokens,
-            outputTokens: m.outputTokens,
-            creditsUsed: 0,
-            source: 'chat',
-            responseMs: m.durationMs,
-          }).catch(() => {});
-        }
-
-        // Refresh cache stats
-        learningCacheService.getStats().then(stats => {
-          setCacheStats({ totalEntries: stats.totalEntries, totalHits: stats.totalHits });
-        });
       }
-    } catch (error: any) {
-      toast.error(error?.message || 'Connection error');
+
+    } catch (err: any) {
+      console.error('Send error:', err);
+      toast.error(err?.message || 'Failed to send message');
     } finally {
-      abortControllerRef.current = null;
       setIsLoading(false);
+      isSendingRef.current = false;
     }
-  };
+  }, [input, attachedImages, isLoading, selectedEffort, selectedModel, isGuest, messages, currentConversationId]);
+
+  // Voice Input Handler (for "vibe coding" - speech to text)
+  const startVoiceInput = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const win = window as any;
+    const SpeechRecognitionClass = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!SpeechRecognitionClass) {
+      toast.info('Voice input not supported in this browser. Use Chrome, Edge, or Firefox.');
+      return;
+    }
+
+    try {
+      if (voiceRecognitionRef.current) {
+        voiceRecognitionRef.current.stop();
+      }
+
+      const recognition = new SpeechRecognitionClass();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onstart = () => {
+        setIsVoiceInputActive(true);
+        setVoiceInputTranscript('');
+      };
+
+      recognition.onresult = (event: any) => {
+        const current = event.resultIndex;
+        const transcript = event.results[current][0].transcript;
+        setVoiceInputTranscript(transcript);
+        // Show interim transcript in input field
+        setInput(transcript);
+
+        if (event.results[current].isFinal) {
+          recognition.stop();
+          // Auto-send the final transcript
+          handleSend(transcript);
+        }
+      };
+
+      recognition.onerror = (e: any) => {
+        console.warn('Voice input error:', e);
+        if (e.error !== 'no-speech') {
+          toast.error(`Voice input error: ${e.error}`);
+        }
+        setIsVoiceInputActive(false);
+        setVoiceInputTranscript('');
+      };
+
+      recognition.onend = () => {
+        setIsVoiceInputActive(false);
+        if (voiceRecognitionRef.current === recognition) {
+          voiceRecognitionRef.current = null;
+        }
+      };
+
+      voiceRecognitionRef.current = recognition;
+      recognition.start();
+    } catch (err) {
+      console.warn('Failed to start voice input:', err);
+      toast.error('Failed to start voice input');
+      setIsVoiceInputActive(false);
+    }
+  }, [handleSend]);
+
+  const stopVoiceInput = useCallback(() => {
+    if (voiceRecognitionRef.current) {
+      voiceRecognitionRef.current.stop();
+      voiceRecognitionRef.current = null;
+    }
+    setIsVoiceInputActive(false);
+    setVoiceInputTranscript('');
+  }, []);
 
   // Shared File Public Web Viewer (when visiting with ?shared_file=slug)
   if (sharedRecord) {
@@ -587,13 +680,21 @@ export default function Chat() {
           </div>
 
           {/* New Chat Button */}
-          <div className="p-4 border-b border-gray-200 dark:border-gray-800">
+          <div className="p-4 border-b border-gray-200 dark:border-gray-800 space-y-2">
             <Button
               onClick={handleNewConversation}
               className="w-full justify-start gap-3 text-left bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800"
             >
               <MessageSquare className="w-5 h-5" />
               <span className="font-medium">New Chat</span>
+            </Button>
+            <Button
+              onClick={() => navigate('/builder')}
+              variant="outline"
+              className="w-full justify-start gap-3 text-left border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-900/30"
+            >
+              <Blocks className="w-5 h-5" />
+              <span className="font-medium">Web Builder</span>
             </Button>
           </div>
 
@@ -639,30 +740,6 @@ export default function Chat() {
             )}
           </div>
 
-          {/* Sidebar Footer - Cache Stats */}
-          {cacheStats && (
-            <div className="p-3 border-t border-gray-200 dark:border-gray-800">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start gap-2 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                onClick={() => setShowCacheStats(!showCacheStats)}
-              >
-                <History className="w-4 h-4" />
-                <span>Learning Cache: {cacheStats.totalEntries} entries, {cacheStats.totalHits} hits</span>
-                <ChevronDown className={cn('w-3 h-3 ml-auto transition-transform', showCacheStats && 'rotate-180')} />
-              </Button>
-              {showCacheStats && (
-                <div className="mt-2 text-xs text-gray-500 dark:text-gray-400 space-y-1">
-                  <p>Responses are cached locally for instant repeat answers.</p>
-                  <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600 p-1" onClick={() => learningCacheService.clearCache().then(() => setCacheStats({ totalEntries: 0, totalHits: 0 }))}>
-                    Clear Cache
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-
           <div className="p-3 border-t border-gray-200 dark:border-gray-800">
             <Button variant="ghost" size="sm" className="w-full justify-start gap-2" onClick={() => navigate('/terms')}>
               <FileText className="w-4 h-4" />
@@ -691,20 +768,33 @@ export default function Chat() {
 
             <div className="flex-1 max-w-4xl mx-auto">
               {/* Centered Search/Input Area when no messages */}
-              {messages.length === 0 && !streamingContent && !currentConversationId ? null : (
+              {messages.length === 0 && !currentConversationId ? null : (
                 <div className="flex items-center gap-2">
                   <ZevronatLogo className="w-7 h-7" />
                   <span className="text-lg font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 bg-clip-text text-transparent hidden sm:inline">
                     Zevronat AI
                   </span>
                   <span className="text-xs text-gray-500 dark:text-gray-400 hidden md:inline">
-                    Powered by Zevzenith 1.2
+                    Powered by Zevzenith 1.1
                   </span>
                 </div>
               )}
             </div>
 
             <div className="flex items-center gap-2">
+              {/* Sign In Button for Guests (more visible) */}
+              {isGuest && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate('/login')}
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-indigo-600 dark:text-indigo-400 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 font-medium"
+                >
+                  <User className="w-3.5 h-3.5" />
+                  <span>Sign In</span>
+                </Button>
+              )}
+
               {/* Theme Toggle */}
               <ThemeToggle />
 
@@ -773,15 +863,31 @@ export default function Chat() {
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="max-w-4xl mx-auto px-4 py-8 w-full">
             {/* Empty State - Perplexity Style */}
-            {messages.length === 0 && !streamingContent && !currentConversationId ? (
+            {messages.length === 0 && !currentConversationId ? (
               <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
                 <ZevronatLogo className="mb-6 h-20 w-20 rounded-2xl shadow-lg" />
                 <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4 max-w-2xl text-balance">
                   {heroGreeting}
                 </h1>
                 <p className="text-lg text-gray-500 dark:text-gray-400 mb-8 max-w-xl">
-                  Ask anything, generate code, create images, or explore ideas with Zevzenith 1.2 — our best model ever.
+                  Ask anything, generate code, create images, or explore ideas with Zevzenith 1.1.
                 </p>
+
+                {/* Login/Signup Button for non-authenticated users */}
+                {isGuest && (
+                  <div className="mb-8 w-full max-w-3xl">
+                    <Button
+                      onClick={() => navigate('/login')}
+                      className="w-full py-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 text-white font-semibold text-lg rounded-xl hover:opacity-90 shadow-lg shadow-indigo-500/30"
+                    >
+                      <User className="w-5 h-5 mr-2" />
+                      Sign In or Create Account to Save Chats
+                    </Button>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                      Or continue as guest — your chats are stored locally in this browser.
+                    </p>
+                  </div>
+                )}
 
                 {/* Suggestion Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 w-full max-w-3xl mb-8">
@@ -793,7 +899,7 @@ export default function Chat() {
                 {/* Feature Badges */}
                 <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
                   <Badge variant="secondary" className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800">
-                    <Bot className="w-3 h-3 mr-1.5" /> Zevzenith 1.2
+                    <Bot className="w-3 h-3 mr-1.5" /> Zevzenith 1.1
                   </Badge>
                   <Badge variant="secondary" className="bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-200 dark:border-green-800">
                     <Sparkles className="w-3 h-3 mr-1.5" /> Free Forever
@@ -804,13 +910,17 @@ export default function Chat() {
                   <Badge variant="secondary" className="bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
                     <Code className="w-3 h-3 mr-1.5" /> Code Artifacts
                   </Badge>
+                  <Badge variant="secondary" className="bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800">
+                    <Smartphone className="w-3 h-3 mr-1.5" /> Offline Chatbot
+                  </Badge>
                 </div>
               </div>
             ) : (
               /* Messages List */
               <div className="space-y-6">
-                {messages.map((message) => {
-                  const artifacts = message.role === 'model' ? extractArtifactsFromContent(message.content) : [];
+                {messages.map((message, index) => {
+                  const isLastMessage = index === messages.length - 1;
+                  const isStreamingMessage = isLoading && isLastMessage && message.role === 'model';
                   return (
                     <div key={message.id} className="space-y-2 animate-in fade-in-50 slide-in-from-bottom-2 duration-300">
                       <MessageBubble
@@ -821,28 +931,12 @@ export default function Chat() {
                         media={message.media}
                         modelName={selectedModelDef.name}
                         timestamp={message.timestamp}
+                        isStreaming={isStreamingMessage}
+                        activityLabel={isStreamingMessage ? streamingActivity : undefined}
                       />
-                      {artifacts.length > 0 && (
-                        <ArtifactViewer
-                          artifacts={artifacts}
-                          userPlan={effectivePlan}
-                          userCredits={realtimeCredits}
-                          userId={userIdKey}
-                        />
-                      )}
                     </div>
                   );
                 })}
-                {(streamingContent || (isLoading && streamingActivity)) && (
-                  <MessageBubble
-                    messageId="streaming_active"
-                    role="model"
-                    content={streamingContent}
-                    isStreaming
-                    modelName={selectedModelDef.name}
-                    activityLabel={streamingActivity}
-                  />
-                )}
                 <div ref={messagesEndRef} />
               </div>
             )}
@@ -906,16 +1000,82 @@ export default function Chat() {
                     <Paperclip className="w-4.5 h-4.5" />
                   </button>
 
-                  {/* Voice Mode Button */}
+                  {/* Voice Mode Button (Live Conversation) */}
                   <button
                     type="button"
                     onClick={() => setIsVoiceModeOpen(true)}
                     disabled={isLoading}
-                    title="Voice Mode"
+                    title="Voice Mode (Live Conversation)"
                     className="flex items-center justify-center h-9 w-9 rounded-lg text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-colors"
                   >
                     <Mic className="w-4.5 h-4.5" />
                   </button>
+
+                  {/* Voice Input Button (Vibe Coding - Speech to Text) */}
+                  <button
+                    type="button"
+                    onClick={isVoiceInputActive ? stopVoiceInput : startVoiceInput}
+                    disabled={isLoading}
+                    title={isVoiceInputActive ? 'Stop voice input' : 'Voice Input (Vibe Coding)'}
+                    className={cn(
+                      'flex items-center justify-center h-9 w-9 rounded-lg transition-colors',
+                      isVoiceInputActive
+                        ? 'bg-red-500 text-white animate-pulse shadow-lg shadow-red-500/25'
+                        : 'text-gray-500 hover:text-green-600 dark:hover:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30'
+                    )}
+                  >
+                    {isVoiceInputActive ? <MicOff className="w-4.5 h-4.5" /> : <Mic className="w-4.5 h-4.5" />}
+                    {isVoiceInputActive && <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">●</span>}
+                  </button>
+
+                  {isVoiceInputActive && voiceInputTranscript && (
+                    <div className="flex-1 px-2 py-1 bg-green-50 dark:bg-green-900/30 rounded-lg border border-green-200 dark:border-green-800">
+                      <p className="text-xs text-green-700 dark:text-green-300 font-mono truncate">{voiceInputTranscript}</p>
+                    </div>
+                  )}
+
+                  {/* Model Selector */}
+                  <DropdownMenu open={showModelMenu} onOpenChange={setShowModelMenu}>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className="flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 max-w-[11rem]"
+                        title={`Selected model: ${selectedModelDef.name}`}
+                      >
+                        <span className="text-base">{selectedModelDef.icon}</span>
+                        <span className="hidden sm:inline truncate">{selectedModelDef.name}</span>
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-gray-400" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-80 max-h-[70vh] overflow-y-auto">
+                      <DropdownMenuLabel className="text-xs uppercase tracking-wide text-gray-500">
+                        9 browser-native models
+                      </DropdownMenuLabel>
+                      {ALL_MODELS.map((model) => (
+                        <DropdownMenuItem
+                          key={model.id}
+                          onClick={() => setSelectedModel(model.id)}
+                          className={cn(
+                            'items-start gap-2 py-2',
+                            model.id === selectedModel && 'bg-indigo-50 dark:bg-indigo-900/30'
+                          )}
+                        >
+                          <span className="text-base leading-5">{model.icon}</span>
+                          <span className="min-w-0">
+                            <span className="block text-sm font-semibold">
+                              {model.name}
+                              {model.id === selectedModel && (
+                                <Check className="ml-1 inline h-3 w-3 text-indigo-500" />
+                              )}
+                            </span>
+                            <span className="block text-[11px] leading-snug text-gray-500 dark:text-gray-400">
+                              {model.tagline}
+                            </span>
+                          </span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
 
                   {/* Mode Selector */}
                   <DropdownMenu open={showModeMenu} onOpenChange={setShowModeMenu}>

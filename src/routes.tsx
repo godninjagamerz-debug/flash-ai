@@ -1,6 +1,7 @@
 import { lazy, type ReactNode } from 'react';
 
 const Chat = lazy(() => import('./pages/Chat'));
+const WebBuilder = lazy(() => import('./pages/WebBuilder'));
 const Plans = lazy(() => import('./pages/Plans'));
 const Login = lazy(() => import('./pages/Login'));
 const Admin = lazy(() => import('./pages/Admin'));
@@ -21,6 +22,7 @@ interface RouteConfig {
 
 const routes: RouteConfig[] = [
   { name: 'Chat',           path: '/',               element: <Chat /> },
+  { name: 'Web Builder',    path: '/builder',        element: <WebBuilder /> },
   { name: 'Plans',          path: '/plans',           element: <Plans /> },
   { name: 'Settings',       path: '/settings',        element: <Settings /> },
   { name: 'Media Hub',      path: '/media-hub',       element: <MediaHub /> },

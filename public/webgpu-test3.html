@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zevronat AI - Browser LLM Test (App Config)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    .status { padding: 1rem; margin: 1rem 0; border-radius: 8px; }
+    .success { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+    .warning { background: #fef9c3; border: 1px solid #fde047; color: #854d0e; }
+    .error { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
+    .info { background: #dbeafe; border: 1px solid #93c5fd; color: #1e40af; }
+    button { padding: 0.75rem 1.5rem; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; }
+    button:hover { background: #4338ca; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    pre { background: #f3f4f6; padding: 1rem; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>🔍 Zevronat AI - Browser LLM Test (Exact App Config)</h1>
+  <p>Testing the exact configuration used in the app: base model + runtime quantization</p>
+
+  <div id="compat"></div>
+
+  <button id="testBtn" onclick="runTest()">Run Test (App Config)</button>
+
+  <div id="results"></div>
+
+  <h2>App Configuration (from browserLLM.ts)</h2>
+  <pre>DEFAULT_CONFIG: {
+  modelId: 'Xenova/TinyLlama-1.1B-Chat-v1.0',  // Base fp16 model
+  quantized: true,                              // Enable quantization
+  dtype: 'q4',                                  // Quantize to 4-bit at runtime
+  device: 'webgpu',                             // Use WebGPU
+  maxTokens: 2048,
+  temperature: 0.7,
+  topP: 0.9,
+}</pre>
+
+  <h2>Architecture (Zevzenith 1.2 Hybrid)</h2>
+  <pre>┌─────────────────────────────────────────────────────────────────────┐
+│                    ZEVZEINITH 1.2 HYBRID ARCHITECTURE               │
+├─────────────────────┬───────────────────────────────────────────────┤
+│ Tier                │ Model/Backend                                 │
+├─────────────────────┼───────────────────────────────────────────────┤
+│ 1. Learning Cache   │ SHA-256 keys, LRU, 30-day TTL, 1000 entries   │
+│                     │ Sub-500ms repeat responses                    │
+├─────────────────────┼───────────────────────────────────────────────┤
+│ 2. Browser LLM      │ TinyLlama-1.1B (Transformers.js + WebGPU)     │
+│                     │ ~1.3GB, runs in-browser, offline-capable      │
+│                     │ Comparable to: GPT-2 small, Phi-1.5           │
+├─────────────────────┼───────────────────────────────────────────────┤
+│ 3. Local LLM        │ Ollama/LM Studio/KoboldCPP (user's models)    │
+│                     │ Supports: Llama 3.2, Phi-3, Gemma, Qwen, etc. │
+│                     │ Comparable to: GPT-3.5 to GPT-4 class         │
+├─────────────────────┼───────────────────────────────────────────────┤
+│ 4. Local Chatbot    │ Zevronat Local (template + knowledge base)    │
+│                     │ 200+ KB knowledge, templates, conversions     │
+│                     │ Instant, zero-dep, offline, NO hallucination  │
+├─────────────────────┼───────────────────────────────────────────────┤
+│ 5. Cloud (Gemini)   │ gemini-1.5-flash / gemini-1.5-flash-lite      │
+│                     │ 1M+ context, fast, free tier available        │
+│                     │ Comparable to: GPT-4o mini, Claude 3 Haiku    │
+└─────────────────────┴───────────────────────────────────────────────┘</pre>
+
+  <script>
+    async function checkCompatibility() {
+      const result = {
+        webgpu: false,
+        webgl: false,
+        wasm: true,
+        supported: false,
+        message: '',
+        creditRate: 'minimal',
+        device: 'cpu',
+        limits: null,
+      };
+
+      try {
+        if ('gpu' in navigator) {
+          const gpu = navigator.gpu;
+          if (gpu && typeof gpu.requestAdapter === 'function') {
+            const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+            if (adapter) {
+              result.webgpu = true;
+              result.device = 'webgpu';
+              const limits = adapter.limits;
+              result.limits = {
+                maxTextureDimension2D: limits.maxTextureDimension2D,
+                maxBufferSize: limits.maxBufferSize,
+              };
+              if (limits.maxTextureDimension2D >= 8192 && limits.maxBufferSize >= 256 * 1024 * 1024) {
+                result.creditRate = 'normal';
+                result.message = 'Full WebGPU support - optimal performance';
+              } else if (limits.maxTextureDimension2D >= 4096 && limits.maxBufferSize >= 128 * 1024 * 1024) {
+                result.creditRate = 'reduced';
+                result.message = 'WebGPU supported but limited';
+              } else {
+                result.creditRate = 'minimal';
+                result.message = 'WebGPU available but very limited';
+              }
+            }
+          }
+        }
+      } catch (e) {
+        result.message = `WebGPU check failed: ${e.message}`;
+      }
+
+      try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+        result.webgl = !!gl;
+      } catch (e) {}
+
+      if (result.webgpu) result.supported = true;
+      else if (result.webgl) result.supported = true;
+      else { result.supported = false; result.message = 'No GPU acceleration - CPU only'; }
+
+      return result;
+    }
+
+    function displayCompat(result) {
+      const c = document.getElementById('compat');
+      let html = '';
+      html += `<div class="status ${result.webgpu ? 'success' : 'error'}"><strong>WebGPU:</strong> ${result.webgpu ? '✅' : '❌'}</div>`;
+      html += `<div class="status ${result.webgl ? 'success' : 'error'}"><strong>WebGL:</strong> ${result.webgl ? '✅' : '❌'}</div>`;
+      html += `<div class="status success"><strong>WASM:</strong> ✅</div>`;
+      html += `<div class="status ${result.supported ? 'success' : 'error'}"><strong>GPU Acceleration:</strong> ${result.supported ? '✅' : '❌'}</div>`;
+      const cc = result.creditRate === 'normal' ? 'success' : result.creditRate === 'reduced' ? 'warning' : 'error';
+      html += `<div class="status ${cc}"><strong>Credit Rate:</strong> ${result.creditRate.toUpperCase()}</div>`;
+      html += `<div class="status info"><strong>Status:</strong> ${result.message}</div>`;
+      if (result.limits) {
+        html += `<div class="status info"><strong>Limits:</strong> maxTexture: ${result.limits.maxTextureDimension2D}, maxBuffer: ${(result.limits.maxBufferSize/1024/1024).toFixed(0)}MB</div>`;
+      }
+      c.innerHTML = html;
+    }
+
+    async function runTest() {
+      const btn = document.getElementById('testBtn');
+      const resultsDiv = document.getElementById('results');
+      btn.disabled = true;
+      btn.textContent = 'Loading Transformers.js...';
+      resultsDiv.innerHTML = '<div class="status info">Loading Transformers.js from CDN...</div>';
+
+      try {
+        // Load Transformers.js exactly like the app
+        const { pipeline, env } = await import('https://unpkg.com/@xenova/transformers@2.17.2/dist/transformers.js');
+
+        env.allowLocalModels = false;
+        env.useBrowserCache = true;
+        env.cacheDir = './models';
+        env.backends = ['webgpu', 'wasm'];
+
+        btn.textContent = 'Loading TinyLlama-1.1B (base model) with q4 quantization...';
+        resultsDiv.innerHTML += '<div class="status info">Loading model: Xenova/TinyLlama-1.1B-Chat-v1.0 with dtype=q4, quantized=true...</div>';
+
+        // Exact app configuration
+        const pipe = await pipeline('text-generation', 'Xenova/TinyLlama-1.1B-Chat-v1.0', {
+          device: 'webgpu',
+          dtype: 'q4',
+          quantized: true,
+        });
+
+        btn.textContent = 'Generating response...';
+        resultsDiv.innerHTML += '<div class="status info">Model loaded! Generating response...</div>';
+
+        let fullText = '';
+        const startTime = Date.now();
+        const stream = await pipe('What is AI?', {
+          max_new_tokens: 100,
+          temperature: 0.7,
+          top_p: 0.9,
+          do_sample: true,
+          return_full_text: false,
+          stream: true,
+        });
+
+        for await (const output of stream) {
+          const token = output.token?.text || '';
+          if (token) fullText += token;
+        }
+
+        const elapsed = Date.now() - startTime;
+        btn.disabled = false;
+        btn.textContent = `✅ Test Passed (${elapsed}ms)`;
+
+        resultsDiv.innerHTML += `
+          <div class="status success">
+            <strong>✅ Browser LLM Test PASSED!</strong><br>
+            Time: ${elapsed}ms | Device: webgpu | Model: TinyLlama-1.1B (q4 runtime)<br>
+            <strong>Response:</strong> ${fullText.substring(0, 500)}...
+          </div>
+        `;
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = '❌ Test Failed';
+
+        resultsDiv.innerHTML += `
+          <div class="status error">
+            <strong>❌ Browser LLM Test Failed:</strong><br>
+            ${e.message}<br>
+            <pre>${e.stack?.substring(0, 500)}</pre>
+          </div>
+        `;
+      }
+    }
+
+    // Auto-run
+    checkCompatibility().then(displayCompat);
+  </script>
+</body>
+</html>

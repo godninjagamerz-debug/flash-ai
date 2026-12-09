@@ -1,302 +1,218 @@
 import type { ApiContent } from '@/types/chat';
-import type { ModelId, EffortLevel } from '@/types/plans';
+import type { EffortLevel, ModelId } from '@/types/plans';
+import {
+  generateAnswer,
+  streamAnswer,
+  type EngineModelId,
+  type PipelineStage,
+  type StageListener,
+} from '@/engine';
+import { searchCommonAnswers } from './commonAnswers';
+import { askKrypton, streamKrypton } from '@/engine/krypton/engine';
 import { learningCacheService } from './learningCacheService';
+import { tlmTrainingService } from './tlmTrainingService';
 
 export interface StreamMetrics {
   inputTokens: number;
   outputTokens: number;
   durationMs: number;
   fromCache: boolean;
+  usedKrypton?: boolean;
+  usedLocalEngine?: boolean;
+  verificationScore?: number;
+  sourcesCount?: number;
+  modelsUsed?: EngineModelId[];
+  engine?: 'zevronat-krypton' | 'zevronat-engine';
 }
 
-const SYSTEM_INSTRUCTION = {
-  parts: [
-    {
-      text: 'You are Zevronat AI, powered by Zevzenith 1.2 - our best model ever. Respond immediately, concisely, and directly using clean Markdown. You are helpful, accurate, and efficient.',
-    },
-  ],
-};
-
-let currentKeyIndex = 0;
-const keyCooldownUntil = new Map<string, number>();
-
-export function getGeminiKeyPool(): string[] {
-  const env = import.meta.env;
-  const rawSources = [
-    env.VITE_GEMINI_API_KEY,
-    env.VITE_GOOGLE_API_KEY,
-    env.VITE_GOOGLE_AI_STUDIO_KEY,
-    env.VITE_API_KEY,
-    env.VITE_API_KEY_POOL,
-    localStorage.getItem('zevronat_api_key_pool'),
-    localStorage.getItem('gemini_api_key'),
-  ]
-    .filter(Boolean)
-    .join(',');
-
-  const uniqueKeys = new Set<string>();
-
-  for (const token of rawSources.split(/[\s,;]+/)) {
-    let cleaned = token.trim().replace(/^["']|["']$/g, '');
-    if (/^(gemini|google|aistudio):/i.test(cleaned)) {
-      cleaned = cleaned.replace(/^(gemini|google|aistudio):/i, '').trim();
-    }
-    if (
-      cleaned.length > 12 &&
-      !cleaned.toLowerCase().includes('your_') &&
-      !cleaned.toLowerCase().includes('your-') &&
-      !cleaned.startsWith('http')
-    ) {
-      uniqueKeys.add(cleaned);
-    }
-  }
-
-  return Array.from(uniqueKeys);
-}
-
-export function getOrderedGeminiKeys(): string[] {
-  const pool = getGeminiKeyPool();
-  if (pool.length === 0) return [];
-
-  const now = Date.now();
-  const activeKeys: string[] = [];
-  const coolingKeys: string[] = [];
-
-  for (let i = 0; i < pool.length; i++) {
-    const idx = (currentKeyIndex + i) % pool.length;
-    const key = pool[idx];
-    if (now >= (keyCooldownUntil.get(key) ?? 0)) {
-      activeKeys.push(key);
-    } else {
-      coolingKeys.push(key);
-    }
-  }
-
-  currentKeyIndex = (currentKeyIndex + 1) % pool.length;
-  return [...activeKeys, ...coolingKeys];
-}
-
-export function getActiveGeminiApiKey(): string {
-  const keys = getOrderedGeminiKeys();
-  if (keys.length === 0) {
-    throw new Error('No Google AI Studio key found in .env.local or localStorage');
-  }
-  return keys[0];
-}
-
-// Persistent cache of the exact model that works for your key so 0ms is wasted on 404s
-const FAST_MODEL_CACHE_KEY = 'zevronat_ai_verified_fast_model';
+const SYSTEM_PREFIX = /^\[SYSTEM INSTRUCTION:[\s\S]*?\]\n\n/;
 
 export async function* streamChat(
   messages: ApiContent[],
-  _modelId: ModelId = 'zevzenith-1.2',
-  effort: EffortLevel = 'low',
+  modelId: ModelId = 'krypton-1.1',
+  effort: EffortLevel = 'high',
   _plan = 'free',
   signal?: AbortSignal,
-  onMetrics?: (metrics: StreamMetrics) => void
+  onMetrics?: (metrics: StreamMetrics) => void,
+  onStage?: StageListener
 ): AsyncGenerator<string, void, unknown> {
   const startTime = Date.now();
-  let outputTokenCount = 0;
+  const userText = extractUserText(messages);
 
-  const keys = getOrderedGeminiKeys();
-  if (keys.length === 0) {
-    throw new Error('Missing VITE_GEMINI_API_KEY in .env.local');
+  if (!userText) {
+    const message = 'Ask me anything — a question, a coding task or a website idea.';
+    yield message;
+    onMetrics?.({
+      inputTokens: 0,
+      outputTokens: Math.ceil(message.length / 4),
+      durationMs: Date.now() - startTime,
+      fromCache: false,
+      usedLocalEngine: true,
+      engine: 'zevronat-engine',
+    });
+    return;
   }
 
-  // Extract the last user message for cache lookup
-  const lastUserMessage = messages
-    .filter(m => m.role === 'user')
-    .pop();
-
-  // Check learning cache first
-  if (lastUserMessage) {
-    const userText = lastUserMessage.parts
-      .filter(p => p.text)
-      .map(p => p.text)
-      .join('\n');
-
-    // Remove system instruction from the text
-    const cleanText = userText.replace(/^\[SYSTEM INSTRUCTION:.*?\]\n\n/, '');
-
-    const cachedResponse = await learningCacheService.getCachedResponse(
-      cleanText,
-      'zevzenith-1.2',
-      effort
-    );
-
-    if (cachedResponse) {
-      // Stream the cached response word by word for realistic effect
-      const words = cachedResponse.split(/(\s+)/);
-      for (const word of words) {
+  // Learning cache for previously answered offline questions.
+  try {
+    const cached = await learningCacheService.getCachedResponse(userText, modelId, effort);
+    if (cached) {
+      for await (const chunk of streamAnswer(cached, signal, 2)) {
         if (signal?.aborted) return;
-        if (word.trim() || word === '\n') {
-          outputTokenCount += Math.ceil(word.length / 4);
-          yield word;
-          await new Promise((r) => setTimeout(r, 5)); // Very fast streaming from cache
-        }
+        yield chunk;
       }
-
-      if (onMetrics) {
-        onMetrics({
-          inputTokens: 0,
-          outputTokens: outputTokenCount,
-          durationMs: Date.now() - startTime,
-          fromCache: true,
-        });
-      }
-      console.log(`[Zevronat AI] Served from learning cache in ${Date.now() - startTime}ms`);
+      onMetrics?.({
+        inputTokens: 0,
+        outputTokens: Math.ceil(cached.length / 4),
+        durationMs: Date.now() - startTime,
+        fromCache: true,
+        usedLocalEngine: true,
+        engine: 'zevronat-engine',
+      });
       return;
     }
+  } catch {
+    // cache is optional
   }
 
-  const cachedFastModel = localStorage.getItem(FAST_MODEL_CACHE_KEY);
-  const baseModels = [
-    'gemini-2.0-flash',
-    'gemini-2.0-flash-lite',
-    'gemini-1.5-flash',
-    'gemini-1.5-flash-latest',
-  ];
-  const candidateModels = cachedFastModel
-    ? Array.from(new Set([cachedFastModel, ...baseModels]))
-    : baseModels;
-
-  // Send only the last 6 messages and strip heavy base64 attachments from old turns
-  const recentMessages = messages.slice(-6);
-
-  const requestBody = JSON.stringify({
-    systemInstruction: SYSTEM_INSTRUCTION,
-    contents: recentMessages,
-    generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: effort === 'low' ? 4096 : effort === 'medium' ? 8192 : 8192,
-      thinkingConfig: { thinkingBudget: 0 },
-    },
+  // Zevzenith 1.1 - browser-based response pipeline
+  onStage?.({
+    model: 'krypton-1.1',
+    label: 'Initializing Zevzenith 1.1…',
+    status: 'running',
   });
 
-  const fallbackBodyNoThinkingFlag = JSON.stringify({
-    systemInstruction: SYSTEM_INSTRUCTION,
-    contents: recentMessages,
-    generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: effort === 'low' ? 4096 : effort === 'medium' ? 8192 : 8192,
-    },
-  });
-
-  const errors: string[] = [];
-
-  for (const apiKey of keys) {
-    if (signal?.aborted) return;
-
-    for (const modelName of candidateModels) {
+  try {
+    for await (const event of streamKrypton(userText, undefined, signal)) {
       if (signal?.aborted) return;
-
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
-
-        let response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: requestBody,
-          signal,
-        });
-
-        // If the model rejects thinkingConfig (400), immediately retry without thinkingConfig
-        if (response.status === 400) {
-          response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: fallbackBodyNoThinkingFlag,
-            signal,
-          });
+      if (event.type === 'complete' && typeof event.data?.content === 'string') {
+        for await (const chunk of streamAnswer(event.data.content, signal, 4)) {
+          if (signal?.aborted) return;
+          yield chunk;
         }
-
-        if (!response.ok) {
-          const errText = await response.text().catch(() => response.statusText);
-          errors.push(`${modelName} [${response.status}]: ${errText.slice(0, 100)}`);
-          if (cachedFastModel === modelName) {
-            localStorage.removeItem(FAST_MODEL_CACHE_KEY);
-          }
-          if (response.status === 429) {
-            keyCooldownUntil.set(apiKey, Date.now() + 30_000);
-            break;
-          }
-          continue;
-        }
-
-        // Save working model to localStorage so every future message connects in 1 hop!
-        localStorage.setItem(FAST_MODEL_CACHE_KEY, modelName);
-        console.log(
-          `[Zevronat AI Speed] First byte connected in ${Date.now() - startTime}ms via ${modelName}`
-        );
-
-        const reader = response.body?.getReader();
-        if (!reader) throw new Error('Stream reader not supported.');
-
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let fullResponse = '';
-
-        while (true) {
-          if (signal?.aborted) break;
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith('data:')) continue;
-            const dataStr = trimmed.slice(5).trim();
-            if (!dataStr || dataStr === '[DONE]') continue;
-
-            try {
-              const parsed = JSON.parse(dataStr);
-              const parts = parsed?.candidates?.[0]?.content?.parts;
-              if (Array.isArray(parts)) {
-                for (const part of parts) {
-                  if (part?.thought === true) continue;
-                  if (typeof part?.text === 'string' && part.text.length > 0) {
-                    outputTokenCount += Math.ceil(part.text.length / 4);
-                    fullResponse += part.text;
-                    yield part.text;
-                    // Yield 0ms to browser UI thread so React paints each chunk live instead of waiting!
-                    await new Promise((r) => setTimeout(r, 0));
-                  }
-                }
-              }
-            } catch {
-              // ignore partial frame
-            }
-          }
-        }
-
-        // Cache the response for future use
-        if (fullResponse && lastUserMessage) {
-          const userText = lastUserMessage.parts
-            .filter(p => p.text)
-            .map(p => p.text)
-            .join('\n');
-          const cleanText = userText.replace(/^\[SYSTEM INSTRUCTION:.*?\]\n\n/, '');
-          await learningCacheService.cacheResponse(cleanText, fullResponse, 'zevzenith-1.2', effort);
-        }
-
-        if (onMetrics) {
-          onMetrics({
-            inputTokens: 0,
-            outputTokens: outputTokenCount,
-            durationMs: Date.now() - startTime,
-            fromCache: false,
-          });
-        }
-        return;
-      } catch (err: unknown) {
-        if (signal?.aborted) return;
-        errors.push(err instanceof Error ? err.message : String(err));
       }
+    }
+    onMetrics?.({
+      inputTokens: 0,
+      outputTokens: 0, // Krypton handles its own metrics
+      durationMs: Date.now() - startTime,
+      fromCache: false,
+      usedKrypton: true,
+      engine: 'zevronat-krypton',
+    });
+    onStage?.({
+      model: 'krypton-1.1',
+      label: 'Zevzenith 1.1 complete',
+      status: 'done',
+    });
+    return;
+  } catch (e) {
+    console.warn('[Krypton] Generation failed, falling back to engine:', e);
+    onStage?.({
+      model: 'krypton-1.1',
+      label: 'Krypton failed, falling back…',
+      status: 'done',
+    });
+  }
+
+  // Fallback to browser-native engine
+  let answer: Awaited<ReturnType<typeof generateAnswer>>;
+  try {
+    answer = await generateAnswer(userText, {
+      modelId: modelId as EngineModelId,
+      effort,
+      history: extractHistory(messages),
+      signal,
+      onStage,
+    });
+  } catch (error) {
+    const fallback =
+      'I hit an unexpected problem while composing that answer. ' +
+      'Please try rephrasing the question. ' +
+      (error instanceof Error ? `(${error.message})` : '');
+    yield fallback;
+    onMetrics?.({
+      inputTokens: 0,
+      outputTokens: Math.ceil(fallback.length / 4),
+      durationMs: Date.now() - startTime,
+      fromCache: false,
+      usedLocalEngine: true,
+      engine: 'zevronat-engine',
+    });
+    return;
+  }
+
+  if (signal?.aborted) return;
+
+  // Only cache stable, source-free answers; live data must stay fresh.
+  if (answer.sources.length === 0 && answer.intent !== 'live-data') {
+    try {
+      await learningCacheService.cacheResponse(userText, answer.markdown, modelId, effort);
+    } catch {
+      // ignore
     }
   }
 
-  throw new Error(`AI error: ${errors[0] || 'Connection failed'}`);
+  for await (const chunk of streamAnswer(answer.markdown, signal, 4)) {
+    if (signal?.aborted) return;
+    yield chunk;
+  }
+
+  onMetrics?.({
+    inputTokens: 0,
+    outputTokens: Math.ceil(answer.markdown.length / 4),
+    durationMs: Date.now() - startTime,
+    fromCache: false,
+    usedLocalEngine: true,
+    verificationScore: answer.verification.score,
+    sourcesCount: answer.sources.length,
+    modelsUsed: answer.modelsUsed,
+    engine: 'zevronat-engine',
+  });
+
+  // Log to TLM training data for fallback engine
+  try {
+    await tlmTrainingService.logInteraction({
+      prompt: userText,
+      response: answer.markdown,
+      model: modelId,
+      effort,
+      capabilitiesUsed: answer.modelsUsed || [],
+      confidence: answer.verification.score / 100,
+      latencyMs: Date.now() - startTime,
+      tokensUsed: Math.ceil(answer.markdown.length / 4),
+      level: 'TLM', // Fallback uses leaf-level processing
+    });
+  } catch (e) {
+    console.warn('[TLM Training] Failed to log fallback interaction:', e);
+  }
 }
+
+function extractUserText(messages: ApiContent[]): string {
+  const lastUser = [...messages].reverse().find((message) => message.role === 'user');
+  if (!lastUser) return '';
+  return lastUser.parts
+    .filter((part) => typeof part.text === 'string')
+    .map((part) => part.text as string)
+    .join('\n')
+    .replace(SYSTEM_PREFIX, '')
+    .trim();
+}
+
+function extractHistory(messages: ApiContent[]): Array<{ role: 'user' | 'model'; content: string }> {
+  return messages
+    .filter((message) => message.role !== 'system')
+    .slice(-8)
+    .map((message) => ({
+      role: message.role === 'model' ? ('model' as const) : ('user' as const),
+      content: message.parts
+        .filter((part) => typeof part.text === 'string')
+        .map((part) => part.text as string)
+        .join('\n')
+        .replace(SYSTEM_PREFIX, '')
+        .trim(),
+    }))
+    .filter((message) => message.content.length > 0);
+}
+
+export type { PipelineStage };
