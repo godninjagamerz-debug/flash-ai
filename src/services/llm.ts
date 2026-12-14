@@ -11,6 +11,7 @@ import { searchCommonAnswers } from './commonAnswers';
 import { askKrypton, streamKrypton } from '@/engine/krypton/engine';
 import { learningCacheService } from './learningCacheService';
 import { tlmTrainingService } from './tlmTrainingService';
+import { detectIntent } from '@/engine/text';
 
 export interface StreamMetrics {
   inputTokens: number;
@@ -45,6 +46,31 @@ export async function* streamChat(
     onMetrics?.({
       inputTokens: 0,
       outputTokens: Math.ceil(message.length / 4),
+      durationMs: Date.now() - startTime,
+      fromCache: false,
+      usedLocalEngine: true,
+      engine: 'zevronat-engine',
+    });
+    return;
+  }
+
+  // Quick greeting check - return simple response without full pipeline
+  const intent = detectIntent(userText);
+  if (intent === 'greeting') {
+    const greetings = [
+      "Hey! I'm Zevronat AI — running 100% in your browser. What can I help you build today?",
+      "Hi there! Zevzenith 1.1 ready. Code, guides, analysis, creative — just say the word.",
+      "Hello! Zero API keys, full capability. What's on your mind?",
+      "Hey! Zevronat AI at your service. Need a prompt engineered, a system designed, or just a chat?",
+    ];
+    const greeting = greetings[Math.floor(Math.random() * greetings.length)];
+    for await (const chunk of streamAnswer(greeting, signal, 3)) {
+      if (signal?.aborted) return;
+      yield chunk;
+    }
+    onMetrics?.({
+      inputTokens: 0,
+      outputTokens: Math.ceil(greeting.length / 4),
       durationMs: Date.now() - startTime,
       fromCache: false,
       usedLocalEngine: true,
