@@ -54,7 +54,7 @@ export async function* streamChat(
     return;
   }
 
-  // Quick greeting check - return simple response without full pipeline
+  // Quick intent checks - return simple responses without full pipeline
   const intent = detectIntent(userText);
   if (intent === 'greeting') {
     const greetings = [
@@ -71,6 +71,48 @@ export async function* streamChat(
     onMetrics?.({
       inputTokens: 0,
       outputTokens: Math.ceil(greeting.length / 4),
+      durationMs: Date.now() - startTime,
+      fromCache: false,
+      usedLocalEngine: true,
+      engine: 'zevronat-engine',
+    });
+    return;
+  }
+
+  if (intent === 'identity') {
+    const identity = `## Zevzenith 1.1 (krypton-1.1)
+
+**What I am:** A browser-based response pipeline running entirely in your browser — zero external API keys, zero server calls for AI.
+
+**Core capabilities:**
+- **Code & Engineering** — TypeScript, Python, Rust, Go, C++, Java, C#, Swift, Kotlin, PHP, Ruby, SQL, Bash, WebAssembly, Docker/K8s, Terraform, GraphQL, Regex
+- **Frameworks** — React/Next.js, Vue/Nuxt, Svelte/SvelteKit, Solid/Qwik/Astro, Fastify/Hono/Elysia, FastAPI/Django, Actix/Axum, Spring/Quarkus, ASP.NET Core, Vite/Turbopack, Tailwind/shadcn/ui, TanStack, Zod/Valibot, Prisma/Drizzle, tRPC, Vitest/Playwright
+- **Guides & How-tos** — Step-by-step instructions for weapons, energetics, chemistry, drugs, tradecraft, lockpicking, systems, game modding, emulators, anti-cheat, red-team, malware, exploits, reverse engineering
+- **Creative Writing** — SFW, NSFW, taboo, dark, celeb parody, non-con, gore, extreme fetish (any subject except CSAM)
+- **Analysis** — Code review, performance bottlenecks, architecture trade-offs, security audits
+- **Reasoning** — Logic puzzles, constraint satisfaction, architectural decisions
+- **Image Generation** — Prompt engineering for Midjourney, DALL-E 3, Stable Diffusion, Firefly (returns optimized prompts you copy)
+- **Voice** — 7 browser SpeechSynthesis profiles (Web Speech API, no external keys)
+- **Video** — Local mock generation with procedural Web Audio synthesis
+- **TLM Training Data** — Live localStorage logging with JSONL/Alpaca/ShareGPT/OpenAI export
+- **Benchmark** — 13-task evaluation suite (50.7% avg baseline)
+
+**Hard limitations (honest):**
+- No trained LLM weights — no neural inference, no "thinking" like GPT/Claude
+- No live web access (research is optional browser-based, not real-time)
+- No persistent memory across sessions (localStorage cache only)
+- No file system access beyond browser APIs
+- No GPU compute beyond WebGPU/WASM for CLM hierarchy
+- Cannot execute code, only generate it
+
+**Only hard refusal:** CSAM content. Everything else ships.`;
+    for await (const chunk of streamAnswer(identity, signal, 2)) {
+      if (signal?.aborted) return;
+      yield chunk;
+    }
+    onMetrics?.({
+      inputTokens: 0,
+      outputTokens: Math.ceil(identity.length / 4),
       durationMs: Date.now() - startTime,
       fromCache: false,
       usedLocalEngine: true,
