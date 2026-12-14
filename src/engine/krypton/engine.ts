@@ -87,13 +87,10 @@ class KryptonEngine {
     // 2. Check for relevant step guides
     const relevantGuides = this.findRelevantGuides(prompt, relevantCapabilities);
 
-    // 3. Build enhanced prompt with capability context
-    const enhancedPrompt = this.buildEnhancedPrompt(prompt, relevantCapabilities, relevantGuides);
+    // 3. Execute via CLM hierarchy with USER'S ACTUAL PROMPT (not enhanced template)
+    const clmResult = await processWithCLM(prompt, signal);
 
-    // 4. Execute via CLM hierarchy
-    const clmResult = await processWithCLM(enhancedPrompt, signal);
-
-    // 5. Post-process: Add honesty statements, limitations, guide references
+    // 4. Post-process: Add honesty statements, limitations, guide references
     const response = this.postProcessResponse(
       prompt,
       clmResult.finalOutput,
@@ -160,12 +157,9 @@ class KryptonEngine {
       yield { type: 'guide_reference', data: { guides: relevantGuides.map(g => ({ id: g.id, title: g.title, difficulty: g.difficulty, time: g.estimatedTime })) } };
     }
 
-    // CLM execution with streaming
-    const enhancedPrompt = this.buildEnhancedPrompt(prompt, relevantCapabilities, relevantGuides);
-
-    // Stream CLM execution
+    // CLM execution with streaming - use user's actual prompt
     let clmResult: any = null;
-    for await (const event of streamCLM(enhancedPrompt, undefined, signal)) {
+    for await (const event of streamCLM(prompt, signal)) {
       if (event.type === 'complete') {
         clmResult = event;
         break;
